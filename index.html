@@ -359,7 +359,7 @@
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.14;
       renderer.outputEncoding = THREE.sRGBEncoding;
       document.body.appendChild(renderer.domElement);
 
@@ -838,13 +838,40 @@
       // =====================================================================
       // 5. PREY, GOLDEN EAGLE, WATER-SKIM SPRAY & AIR MOTES
       // =====================================================================
+      function makeTroutTex() {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 128);
+        g.addColorStop(0.0, '#1e423d'); g.addColorStop(0.32, '#3a7a6e');
+        g.addColorStop(0.50, '#d96c7e'); // Rainbow trout rose lateral stripe!
+        g.addColorStop(0.68, '#b8d8e0'); g.addColorStop(1.0, '#e8f4f8');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 128);
+        const r = mulberry32(9182);
+        for (let i = 0; i < 140; i++) {
+          ctx.fillStyle = r() > 0.3 ? 'rgba(18,32,28,0.65)' : 'rgba(255,220,160,0.45)';
+          ctx.beginPath(); ctx.ellipse(r() * 256, r() * 72, 1.5 + r() * 2.5, 1.2 + r() * 1.8, r() * 3, 0, 6.28); ctx.fill();
+        }
+        const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+      }
+
       const preyMats = {
-        hare:     new THREE.MeshStandardMaterial({ map: makeFurTex('#a6825c', '#cfb08c', '#6e5134'), roughness: 0.85 }),
-        squirrel: new THREE.MeshStandardMaterial({ map: makeFurTex('#c25522', '#e87a46', '#7d300f'), roughness: 0.84 }),
-        pheasant: new THREE.MeshStandardMaterial({ map: makeFurTex('#a3401d', '#d97836', '#4a1908', true), roughness: 0.78 }),
-        marmot:   new THREE.MeshStandardMaterial({ map: makeFurTex('#735032', '#99714d', '#472f1a'), roughness: 0.85 }),
-        trout:    new THREE.MeshStandardMaterial({ color: 0x85c4de, metalness: 0.62, roughness: 0.22, side: THREE.DoubleSide }),
-        dove:     new THREE.MeshStandardMaterial({ map: makeFurTex('#aebccf', '#d5e0ed', '#788699'), roughness: 0.72, side: THREE.DoubleSide })
+        hare:     new THREE.MeshStandardMaterial({ map: makeFurTex('#a8845d', '#d9bc98', '#63462b'), roughness: 0.84 }),
+        hareBelly:new THREE.MeshStandardMaterial({ color: 0xeadfce, roughness: 0.90 }),
+        squirrel: new THREE.MeshStandardMaterial({ map: makeFurTex('#c4531e', '#eb844b', '#752b0c'), roughness: 0.82 }),
+        sqBelly:  new THREE.MeshStandardMaterial({ color: 0xf2dfc8, roughness: 0.88 }),
+        pheasant: new THREE.MeshStandardMaterial({ map: makeFurTex('#9e3c1b', '#e0893d', '#3e1506', true), roughness: 0.72 }),
+        phHead:   new THREE.MeshStandardMaterial({ color: 0x16523e, roughness: 0.38, metalness: 0.38 }),
+        phRing:   new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.75 }),
+        phWattle: new THREE.MeshStandardMaterial({ color: 0xc92c2c, roughness: 0.55 }),
+        marmot:   new THREE.MeshStandardMaterial({ map: makeFurTex('#785536', '#a8815c', '#452e1a'), roughness: 0.86 }),
+        trout:    new THREE.MeshStandardMaterial({ map: makeTroutTex(), metalness: 0.58, roughness: 0.22, side: THREE.DoubleSide }),
+        troutFin: new THREE.MeshStandardMaterial({ color: 0xc2d9de, transparent: true, opacity: 0.78, roughness: 0.35, side: THREE.DoubleSide }),
+        dove:     new THREE.MeshStandardMaterial({ map: makeFurTex('#9fb0c7', '#dbe5f2', '#68798f'), roughness: 0.68, side: THREE.DoubleSide }),
+        doveWing: new THREE.MeshStandardMaterial({ map: makeFurTex('#7f90a8', '#b7c7db', '#475466'), roughness: 0.64, side: THREE.DoubleSide }),
+        eyeDark:  new THREE.MeshStandardMaterial({ color: 0x0a0a0d, roughness: 0.12, metalness: 0.3 }),
+        eyeGlint: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+        nosePink: new THREE.MeshStandardMaterial({ color: 0xbf7d7d, roughness: 0.5 }),
+        beakHorn: new THREE.MeshStandardMaterial({ color: 0x42382c, roughness: 0.45 })
       };
       const PREY_STATS = {
         trout:    { hp: 1, energy: 36, label: 'River Trout' },
@@ -864,121 +891,889 @@
       const priFeatherG = makeCamberedFeather(0.40, 1.72, 0.045, 0.08), secFeatherG = makeCamberedFeather(0.44, 1.44, 0.038, 0.03);
       const covFeatherG = makeCamberedFeather(0.42, 0.85, 0.030, 0.02), tailFeatherG = makeCamberedFeather(0.38, 1.62, 0.022, 0.0);
 
+      // Helper: build 3-joint articulated quadruped leg (hip/shoulder -> knee/elbow -> ankle/paw)
+      function makeQuadLeg(mat, upperLen, lowerLen, pawLen, radius, isHind) {
+        const hip = new THREE.Group();
+        const uGeo = new THREE.CylinderGeometry(radius * (isHind ? 1.45 : 1.1), radius * 0.85, upperLen, 8);
+        uGeo.translate(0, -upperLen * 0.5, 0);
+        const uMesh = new THREE.Mesh(uGeo, mat); uMesh.castShadow = true; hip.add(uMesh);
+
+        const knee = new THREE.Group(); knee.position.set(0, -upperLen, 0);
+        const lGeo = new THREE.CylinderGeometry(radius * 0.78, radius * 0.58, lowerLen, 7);
+        lGeo.translate(0, -lowerLen * 0.5, 0);
+        const lMesh = new THREE.Mesh(lGeo, mat); lMesh.castShadow = true; knee.add(lMesh);
+
+        const ankle = new THREE.Group(); ankle.position.set(0, -lowerLen, 0);
+        const pGeo = new THREE.SphereGeometry(radius * 0.9, 7, 6);
+        pGeo.scale(0.9, 0.55, pawLen / (radius * 1.4));
+        pGeo.translate(0, -radius * 0.2, pawLen * 0.36);
+        ankle.add(new THREE.Mesh(pGeo, mat));
+
+        knee.add(ankle); hip.add(knee);
+        return { hip, knee, ankle };
+      }
+
+      function addEyes(parent, xOff, yOff, zOff, r) {
+        [-1, 1].forEach(s => {
+          const e = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 7), preyMats.eyeDark);
+          e.position.set(s * xOff, yOff, zOff);
+          const gl = new THREE.Mesh(new THREE.SphereGeometry(r * 0.3, 5, 5), preyMats.eyeGlint);
+          gl.position.set(s * (xOff + r * 0.32), yOff + r * 0.28, zOff + r * 0.55);
+          parent.add(e, gl);
+        });
+      }
+
       function buildPrey3D(type) {
-        const g = new THREE.Group(), legs = [], mat = preyMats[type];
+        const g = new THREE.Group();
+        const anim = { type, phase: Math.random() * 6.28, blinkT: Math.random() * 4 };
+
         if (type === 'trout') {
-          const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 9), mat); b.scale.set(0.42, 0.76, 2.7);
-          const tl = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.65, 5), mat); tl.scale.set(0.2, 1.15, 1); tl.rotation.x = -1.57; tl.position.z = -1.2;
-          g.add(b, tl); g.userData.tail = tl;
+          // 4-SEGMENT ARTICULATED SWIMMING SPINE (head -> mid -> peduncle -> forked caudal tail)
+          const headGrp = new THREE.Group();
+          const hMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), preyMats.trout);
+          hMesh.scale.set(0.48, 0.78, 1.55); hMesh.position.set(0, 0, 0.34);
+          headGrp.add(hMesh);
+          addEyes(headGrp, 0.13, 0.08, 0.62, 0.045);
+
+          // Sculling pectoral fins
+          const pecL = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.36, 4), preyMats.troutFin);
+          pecL.scale.set(0.16, 1, 0.9); pecL.position.set(-0.14, -0.09, 0.32); pecL.rotation.set(-0.6, 0, 1.05);
+          const pecR = pecL.clone(); pecR.position.x = 0.14; pecR.rotation.z = -1.05;
+          headGrp.add(pecL, pecR);
+
+          const midGrp = new THREE.Group(); midGrp.position.set(0, 0, -0.10);
+          const midMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.25, 0.62, 10), preyMats.trout);
+          midMesh.rotation.x = Math.PI * 0.5; midMesh.scale.set(0.62, 1.0, 1.15); midMesh.position.z = -0.30;
+          const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4), preyMats.troutFin);
+          dorsal.scale.set(0.12, 1.0, 1.4); dorsal.position.set(0, 0.26, -0.24); dorsal.rotation.x = -0.45;
+          midGrp.add(midMesh, dorsal);
+
+          const pedGrp = new THREE.Group(); pedGrp.position.set(0, 0, -0.56);
+          const pedMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.15, 0.44, 8), preyMats.trout);
+          pedMesh.rotation.x = Math.PI * 0.5; pedMesh.scale.set(0.55, 1.0, 1.2); pedMesh.position.z = -0.22;
+          pedGrp.add(pedMesh);
+
+          const tailGrp = new THREE.Group(); tailGrp.position.set(0, 0, -0.40);
+          const topLobe = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.44, 4), preyMats.troutFin);
+          topLobe.scale.set(0.14, 1.0, 0.85); topLobe.rotation.x = -2.18; topLobe.position.set(0, 0.12, -0.18);
+          const botLobe = topLobe.clone(); botLobe.rotation.x = -0.96; botLobe.position.y = -0.12;
+          tailGrp.add(topLobe, botLobe);
+
+          pedGrp.add(tailGrp); midGrp.add(pedGrp); headGrp.add(midGrp); g.add(headGrp);
+          Object.assign(anim, { headGrp, midGrp, pedGrp, tailGrp, pecL, pecR });
         } else if (type === 'dove') {
-          const b = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 9), mat); b.scale.set(0.75, 0.78, 1.95);
-          const wL = new THREE.Mesh(secFeatherG, mat); wL.rotation.y = -1.57; wL.scale.set(0.95, 1, 1.05); wL.position.set(-0.1, 0.05, 0.08);
-          const wR = new THREE.Mesh(secFeatherG, mat); wR.rotation.y = 1.57;  wR.scale.set(0.95, 1, 1.05); wR.position.set(0.1, 0.05, 0.08);
-          g.add(b, wL, wR); g.userData = { wL, wR };
+          // ARTICULATED FLYING ROCK DOVE (head/neck bob + 2-joint flapping wings + fan tail!)
+          const bodyCore = new THREE.Group();
+          const b = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), preyMats.dove);
+          b.scale.set(0.76, 0.78, 1.85); b.castShadow = true; bodyCore.add(b);
+
+          const neck = new THREE.Group(); neck.position.set(0, 0.10, 0.46);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 9), preyMats.dove);
+          head.scale.set(0.88, 0.92, 1.15); head.position.set(0, 0.08, 0.12);
+          const beak = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.15, 6), preyMats.beakHorn);
+          beak.rotation.x = Math.PI * 0.5; beak.position.set(0, 0.05, 0.30);
+          addEyes(head, 0.11, 0.04, 0.08, 0.028);
+          neck.add(head, beak); bodyCore.add(neck);
+
+          const tail = new THREE.Group(); tail.position.set(0, 0.02, -0.52);
+          for (let i = -2; i <= 2; i++) {
+            const tf = new THREE.Mesh(tailFeatherG, preyMats.doveWing);
+            tf.scale.set(0.55, 1, 0.46); tf.rotation.y = -i * 0.12; tail.add(tf);
+          }
+          bodyCore.add(tail);
+
+          const makeDoveWing = (side) => {
+            const sh = new THREE.Group(); sh.position.set(side * 0.16, 0.06, 0.12);
+            const inner = new THREE.Mesh(secFeatherG, preyMats.dove);
+            inner.rotation.y = side * Math.PI * 0.5; inner.scale.set(0.85, 1, 0.52); inner.position.set(side * 0.02, 0, 0.04); inner.castShadow = true;
+            const wr = new THREE.Group(); wr.position.set(side * 0.72, 0, -0.02);
+            const outer = new THREE.Mesh(priFeatherG, preyMats.doveWing);
+            outer.rotation.y = side * Math.PI * 0.46; outer.scale.set(0.75, 1, 0.62); outer.castShadow = true;
+            wr.add(outer); sh.add(inner, wr);
+            return { sh, wr, side };
+          };
+          const wL = makeDoveWing(-1), wR = makeDoveWing(1);
+          bodyCore.add(wL.sh, wR.sh); g.add(bodyCore);
+          g.userData.wL = wL.sh; g.userData.wR = wR.sh;
+          Object.assign(anim, { bodyCore, neck, tail, wL, wR });
+        } else if (type === 'hare') {
+          // MEADOW HARE (articulated spine + long twitching ears + 3-joint bounding legs + cotton tail!)
+          const spine = new THREE.Group(); spine.position.y = 0.54;
+          const pelvis = new THREE.Group(); pelvis.position.set(0, 0, -0.18);
+          const hindBody = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), preyMats.hare);
+          hindBody.scale.set(0.84, 0.90, 1.24); hindBody.castShadow = true; pelvis.add(hindBody);
+
+          const cottonTail = new THREE.Group(); cottonTail.position.set(0, 0.12, -0.40);
+          const ctMesh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 7), preyMats.hareBelly);
+          cottonTail.add(ctMesh); pelvis.add(cottonTail);
+
+          const chest = new THREE.Group(); chest.position.set(0, 0.02, 0.44);
+          const frontBody = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10), preyMats.hare);
+          frontBody.scale.set(0.84, 0.88, 1.25); frontBody.castShadow = true; chest.add(frontBody);
+
+          const neck = new THREE.Group(); neck.position.set(0, 0.14, 0.24);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 11, 9), preyMats.hare);
+          head.scale.set(0.84, 0.88, 1.22); head.position.set(0, 0.08, 0.10); head.castShadow = true;
+          const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), preyMats.nosePink);
+          nose.position.set(0, 0.04, 0.31);
+          addEyes(head, 0.13, 0.05, 0.09, 0.036);
+          const ears = [];
+          [-0.08, 0.08].forEach((ex, ei) => {
+            const ep = new THREE.Group(); ep.position.set(ex, 0.20, 0.02);
+            const em = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.46, 7), preyMats.hare);
+            em.scale.set(0.62, 1.0, 1.15); em.position.y = 0.22; ep.rotation.z = ei === 0 ? 0.16 : -0.16;
+            ep.add(em); head.add(ep); ears.push(ep);
+          });
+          neck.add(head, nose); chest.add(neck);
+
+          const legHL = makeQuadLeg(preyMats.hare, 0.28, 0.30, 0.32, 0.068, true); legHL.hip.position.set(-0.20, -0.02, -0.06);
+          const legHR = makeQuadLeg(preyMats.hare, 0.28, 0.30, 0.32, 0.068, true); legHR.hip.position.set(0.20, -0.02, -0.06);
+          pelvis.add(legHL.hip, legHR.hip);
+
+          const legFL = makeQuadLeg(preyMats.hare, 0.24, 0.24, 0.16, 0.048, false); legFL.hip.position.set(-0.15, -0.08, 0.14);
+          const legFR = makeQuadLeg(preyMats.hare, 0.24, 0.24, 0.16, 0.048, false); legFR.hip.position.set(0.15, -0.08, 0.14);
+          chest.add(legFL.hip, legFR.hip);
+
+          pelvis.add(chest); spine.add(pelvis); g.add(spine);
+          Object.assign(anim, { spine, pelvis, chest, neck, head, ears, cottonTail, legs: [legFL, legFR, legHL, legHR] });
+        } else if (type === 'squirrel') {
+          // RED SQUIRREL (agile torso + 3-segment curling bushy tail + scurrying 3-joint legs!)
+          const spine = new THREE.Group(); spine.position.y = 0.42;
+          const pelvis = new THREE.Group(); pelvis.position.set(0, 0, -0.12);
+          const hB = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 9), preyMats.squirrel);
+          hB.scale.set(0.84, 0.86, 1.32); hB.castShadow = true; pelvis.add(hB);
+
+          const chest = new THREE.Group(); chest.position.set(0, 0.02, 0.34);
+          const fB = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 9), preyMats.squirrel);
+          fB.scale.set(0.86, 0.84, 1.24); chest.add(fB);
+          const belly = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 7), preyMats.sqBelly);
+          belly.scale.set(0.9, 0.65, 1.15); belly.position.set(0, -0.09, 0.0); chest.add(belly);
+
+          const neck = new THREE.Group(); neck.position.set(0, 0.10, 0.18);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 9), preyMats.squirrel);
+          head.scale.set(0.9, 0.9, 1.15); head.position.set(0, 0.06, 0.08);
+          addEyes(head, 0.11, 0.04, 0.08, 0.030);
+          [-0.08, 0.08].forEach(ex => {
+            const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 5), preyMats.squirrel);
+            ear.position.set(ex, 0.15, -0.02); head.add(ear);
+          });
+          neck.add(head); chest.add(neck);
+
+          // 3-SEGMENT BUSHY SQUIRREL TAIL (wave lag!)
+          const tail1 = new THREE.Group(); tail1.position.set(0, 0.08, -0.24);
+          const t1m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 7), preyMats.squirrel); t1m.scale.set(0.88, 1.4, 0.88); t1m.position.set(0, 0.14, -0.08); tail1.add(t1m);
+          const tail2 = new THREE.Group(); tail2.position.set(0, 0.28, -0.14);
+          const t2m = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 7), preyMats.squirrel); t2m.scale.set(0.88, 1.5, 0.92); t2m.position.set(0, 0.16, -0.06); tail2.add(t2m);
+          const tail3 = new THREE.Group(); tail3.position.set(0, 0.30, -0.08);
+          const t3m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 7), preyMats.squirrel); t3m.scale.set(0.85, 1.35, 0.95); t3m.position.set(0, 0.10, 0.06); tail3.add(t3m);
+          tail2.add(tail3); tail1.add(tail2); pelvis.add(tail1);
+
+          const legHL = makeQuadLeg(preyMats.squirrel, 0.20, 0.20, 0.18, 0.048, true); legHL.hip.position.set(-0.15, -0.04, -0.05);
+          const legHR = makeQuadLeg(preyMats.squirrel, 0.20, 0.20, 0.18, 0.048, true); legHR.hip.position.set(0.15, -0.04, -0.05);
+          pelvis.add(legHL.hip, legHR.hip);
+          const legFL = makeQuadLeg(preyMats.squirrel, 0.16, 0.16, 0.12, 0.038, false); legFL.hip.position.set(-0.12, -0.06, 0.10);
+          const legFR = makeQuadLeg(preyMats.squirrel, 0.16, 0.16, 0.12, 0.038, false); legFR.hip.position.set(0.12, -0.06, 0.10);
+          chest.add(legFL.hip, legFR.hip);
+
+          pelvis.add(chest); spine.add(pelvis); g.add(spine);
+          Object.assign(anim, { spine, pelvis, chest, neck, tailSegs: [tail1, tail2, tail3], legs: [legFL, legFR, legHL, legHR] });
+        } else if (type === 'marmot') {
+          // ALPINE MARMOT (plump articulated body, waddle/sentry posture, 3-joint sturdy legs!)
+          const spine = new THREE.Group(); spine.position.y = 0.50;
+          const pelvis = new THREE.Group(); pelvis.position.set(0, 0, -0.18);
+          const hB = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), preyMats.marmot);
+          hB.scale.set(0.95, 0.85, 1.25); hB.castShadow = true; pelvis.add(hB);
+          const chest = new THREE.Group(); chest.position.set(0, 0.02, 0.42);
+          const fB = new THREE.Mesh(new THREE.SphereGeometry(0.30, 12, 10), preyMats.marmot);
+          fB.scale.set(0.92, 0.88, 1.15); fB.castShadow = true; chest.add(fB);
+          const neck = new THREE.Group(); neck.position.set(0, 0.12, 0.24);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 9), preyMats.marmot);
+          head.scale.set(0.98, 0.88, 1.16); head.position.set(0, 0.06, 0.08);
+          addEyes(head, 0.14, 0.04, 0.12, 0.032);
+          [-0.12, 0.12].forEach(ex => {
+            const ear = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), preyMats.marmot);
+            ear.position.set(ex, 0.16, -0.02); head.add(ear);
+          });
+          neck.add(head); chest.add(neck);
+          const tail = new THREE.Group(); tail.position.set(0, 0.02, -0.44);
+          const tm = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 6), preyMats.marmot);
+          tm.scale.set(0.9, 0.7, 2.1); tm.position.z = -0.18; tail.add(tm); pelvis.add(tail);
+
+          const legHL = makeQuadLeg(preyMats.marmot, 0.22, 0.20, 0.20, 0.072, true); legHL.hip.position.set(-0.22, -0.08, -0.06);
+          const legHR = makeQuadLeg(preyMats.marmot, 0.22, 0.20, 0.20, 0.072, true); legHR.hip.position.set(0.22, -0.08, -0.06);
+          pelvis.add(legHL.hip, legHR.hip);
+          const legFL = makeQuadLeg(preyMats.marmot, 0.20, 0.18, 0.16, 0.062, false); legFL.hip.position.set(-0.20, -0.08, 0.14);
+          const legFR = makeQuadLeg(preyMats.marmot, 0.20, 0.18, 0.16, 0.062, false); legFR.hip.position.set(0.20, -0.08, 0.14);
+          chest.add(legFL.hip, legFR.hip);
+
+          pelvis.add(chest); spine.add(pelvis); g.add(spine);
+          Object.assign(anim, { spine, pelvis, chest, neck, tail, legs: [legFL, legFR, legHL, legHR] });
         } else {
-          const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 0.95, 10), mat); torso.rotation.x = 1.5; torso.position.y = 0.48; torso.castShadow = true;
-          const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 9), mat); head.position.set(0, 0.72, 0.6);
-          const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.85, 7), mat); tail.rotation.x = -1.2; tail.position.set(0, 0.55, -0.78);
-          [[-0.18, 0.34], [0.18, 0.34], [-0.2, -0.34], [0.2, -0.34]].forEach(([lx, lz]) => { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.04, 0.44, 7), mat); lg.position.set(lx, 0.22, lz); g.add(lg); legs.push(lg); });
-          g.add(torso, head, tail);
+          // RING-NECKED PHEASANT (iridescent green head, scarlet wattle, white neck ring, long multi-seg tail, 3-joint running legs + panic fluttering wings!)
+          const bodyCore = new THREE.Group(); bodyCore.position.y = 0.62;
+          const torso = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), preyMats.pheasant);
+          torso.scale.set(0.84, 0.88, 1.48); torso.castShadow = true; bodyCore.add(torso);
+
+          const neck = new THREE.Group(); neck.position.set(0, 0.16, 0.34);
+          const nRing = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.075, 10), preyMats.phRing);
+          nRing.position.set(0, 0.14, 0.05); neck.add(nRing);
+          const nUp = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.12, 0.28, 10), preyMats.phHead);
+          nUp.position.set(0, 0.26, 0.07); nUp.rotation.x = 0.18; neck.add(nUp);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 9), preyMats.phHead);
+          head.position.set(0, 0.42, 0.12);
+          const wattle = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 7), preyMats.phWattle);
+          wattle.scale.set(1.38, 0.72, 0.9); wattle.position.set(0, 0.43, 0.17);
+          const beak = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.16, 6), preyMats.beakHorn);
+          beak.rotation.x = Math.PI * 0.55; beak.position.set(0, 0.40, 0.28);
+          addEyes(head, 0.09, 0.02, 0.06, 0.025);
+          neck.add(head, wattle, beak); bodyCore.add(neck);
+
+          // 2-segment sweeping barred pheasant tail
+          const tail1 = new THREE.Group(); tail1.position.set(0, 0.10, -0.44);
+          const t1m = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.78, 6), preyMats.pheasant);
+          t1m.scale.set(1.1, 1.0, 0.35); t1m.rotation.x = -1.32; t1m.position.set(0, 0.08, -0.36); tail1.add(t1m);
+          const tail2 = new THREE.Group(); tail2.position.set(0, 0.16, -0.72);
+          const t2m = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.65, 5), preyMats.pheasant);
+          t2m.scale.set(1.1, 1.0, 0.32); t2m.rotation.x = -1.42; t2m.position.set(0, 0.05, -0.30); tail2.add(t2m);
+          tail1.add(tail2); bodyCore.add(tail1);
+
+          // Articulated fluttering wings (open wide in panic when fleeing!)
+          const wings = [-1, 1].map(side => {
+            const w = new THREE.Group(); w.position.set(side * 0.24, 0.06, 0.06);
+            const wm = new THREE.Mesh(secFeatherG, preyMats.pheasant);
+            wm.rotation.y = side * Math.PI * 0.48; wm.scale.set(0.75, 1, 0.54);
+            w.add(wm); bodyCore.add(w);
+            return { grp: w, side };
+          });
+
+          // 3-joint bird running legs
+          const birdLegs = [-0.14, 0.14].map(lx => {
+            const hip = new THREE.Group(); hip.position.set(lx, -0.18, -0.02);
+            const th = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 7), preyMats.pheasant);
+            th.rotation.x = Math.PI; th.position.y = -0.10; hip.add(th);
+            const ankle = new THREE.Group(); ankle.position.set(0, -0.22, -0.02);
+            const tar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.24, 6), preyMats.beakHorn);
+            tar.position.y = -0.12; ankle.add(tar);
+            const foot = new THREE.Group(); foot.position.set(0, -0.23, 0.02);
+            const toes = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.14, 4), preyMats.beakHorn);
+            toes.rotation.x = Math.PI * 0.5; toes.scale.set(1.2, 1, 0.25); toes.position.z = 0.06; foot.add(toes);
+            ankle.add(foot); hip.add(ankle); bodyCore.add(hip);
+            return { hip, ankle, foot };
+          });
+          g.add(bodyCore);
+          Object.assign(anim, { bodyCore, neck, tail1, tail2, wings, birdLegs });
         }
-        g.scale.setScalar(1.25); g.userData.legs = legs; return g;
+
+        g.scale.setScalar(1.28);
+        g.userData.anim = anim;
+        g.userData.legs = [];
+        return g;
+      }
+
+      // BIOMECHANICAL MULTI-JOINT PREY ANIMATOR
+      function animatePrey(p, dt, elapsed, moveAmt, isFleeing) {
+        const a = p.mesh.userData.anim; if (!a) return;
+        const freq = a.type === 'trout' ? (5.5 + moveAmt * 7.5)
+                   : a.type === 'dove' ? 17.5
+                   : a.type === 'hare' ? (isFleeing ? 15.5 : 8.5)
+                   : a.type === 'squirrel' ? (isFleeing ? 18.0 : 10.5)
+                   : a.type === 'marmot' ? (isFleeing ? 11.5 : 6.0)
+                   : (isFleeing ? 16.5 : 9.0);
+        a.phase += dt * (moveAmt > 0.05 || a.type === 'dove' || a.type === 'trout' ? freq : 1.4);
+        const ph = a.phase;
+
+        if (a.type === 'trout') {
+          // True carangiform 4-segment traveling wave (amplitude grows exponentially from head -> caudal tail!)
+          a.headGrp.rotation.y = Math.sin(ph) * 0.09;
+          a.midGrp.rotation.y  = Math.sin(ph - 1.05) * 0.22;
+          a.pedGrp.rotation.y  = Math.sin(ph - 2.10) * 0.38;
+          a.tailGrp.rotation.y = Math.sin(ph - 3.15) * 0.56;
+          a.pecL.rotation.z = 1.05 + Math.sin(ph * 0.8) * 0.28;
+          a.pecR.rotation.z = -1.05 - Math.sin(ph * 0.8) * 0.28;
+        } else if (a.type === 'dove') {
+          // 2-joint wingbeat with wrist recovery lag!
+          const s0 = avianStroke(ph), s1 = avianStroke(ph - 0.85);
+          a.bodyCore.position.y = -s0.lift * 0.09;
+          a.neck.rotation.x = Math.sin(ph) * 0.08;
+          a.tail.rotation.x = s0.lift * 0.14;
+          [a.wL, a.wR].forEach(w => {
+            w.sh.rotation.z = w.side * (s0.lift * 0.78 + 0.08);
+            w.sh.rotation.x = s0.vel * 0.16;
+            w.wr.rotation.z = w.side * (-s1.isUp * 0.68 + s1.lift * 0.28);
+          });
+        } else if (a.type === 'hare') {
+          // Authentic hare bounding gallop: spine arches when hind feet tuck under, stretches long on launch!
+          const spd = Math.min(1, moveAmt);
+          const arch = Math.sin(ph);
+          a.spine.position.y = 0.54 + Math.max(0, -arch) * 0.34 * spd;
+          a.pelvis.rotation.x = arch * 0.34 * spd;
+          a.chest.rotation.x = -arch * 0.44 * spd;
+          a.neck.rotation.x = arch * 0.18 * spd - (isFleeing ? 0.18 : -0.15);
+          a.ears.forEach((e, i) => {
+            e.rotation.x = (isFleeing ? -0.95 : -0.12) + Math.sin(ph - 0.5) * 0.24 * spd + (isFleeing ? 0 : Math.sin(elapsed * 2.3 + i) * 0.08);
+          });
+          a.cottonTail.rotation.x = Math.sin(ph - 0.8) * 0.32 * spd;
+          // Hind legs fire together with slight lead-lag offset; forelegs reach opposite phase!
+          [0, 1].forEach(i => {
+            const fl = a.legs[i], hl = a.legs[i + 2];
+            const fPh = ph + i * 0.32, hPh = ph + Math.PI + i * 0.28;
+            fl.hip.rotation.x = Math.sin(fPh) * 0.78 * spd;
+            fl.knee.rotation.x = Math.max(0, -Math.cos(fPh)) * 0.92 * spd + 0.22;
+            fl.ankle.rotation.x = Math.sin(fPh - 0.6) * 0.35 * spd;
+            hl.hip.rotation.x = Math.sin(hPh) * 0.85 * spd;
+            hl.knee.rotation.x = -Math.max(0, Math.cos(hPh)) * 1.12 * spd - 0.25;
+            hl.ankle.rotation.x = Math.max(0, Math.cos(hPh)) * 0.88 * spd + 0.18;
+          });
+        } else if (a.type === 'squirrel') {
+          const spd = Math.min(1, moveAmt);
+          const hop = Math.sin(ph);
+          a.spine.position.y = 0.42 + Math.max(0, -hop) * 0.26 * spd;
+          a.pelvis.rotation.x = hop * 0.30 * spd;
+          a.chest.rotation.x = -hop * 0.36 * spd;
+          // Multi-segment traveling wave up the bushy squirrel tail!
+          a.tailSegs[0].rotation.x = -0.15 + Math.sin(ph - 0.4) * 0.32 * spd;
+          a.tailSegs[1].rotation.x = -0.22 + Math.sin(ph - 1.0) * 0.38 * spd;
+          a.tailSegs[2].rotation.x = -0.18 + Math.sin(ph - 1.6) * 0.44 * spd;
+          a.tailSegs[0].rotation.z = Math.sin(elapsed * 4.5 + a.phase * 0.2) * 0.14;
+          a.legs.forEach((leg, i) => {
+            const lp = ph + (i >= 2 ? Math.PI : 0) + (i % 2) * 0.35;
+            leg.hip.rotation.x = Math.sin(lp) * 0.72 * spd;
+            leg.knee.rotation.x = (i >= 2 ? -0.35 : 0.35) + Math.cos(lp) * 0.55 * spd;
+          });
+        } else if (a.type === 'marmot') {
+          const spd = Math.min(1, moveAmt);
+          // Heavy rolling waddle when moving; alert upright sentry scan when paused!
+          const sentry = (!isFleeing && spd < 0.08) ? 1 : 0;
+          a.spine.position.y = 0.50 + Math.abs(Math.sin(ph)) * 0.06 * spd + sentry * 0.16;
+          a.pelvis.rotation.z = Math.sin(ph) * 0.14 * spd;
+          a.pelvis.rotation.x = lerp(a.pelvis.rotation.x, sentry ? -0.62 : Math.sin(ph) * 0.12 * spd, 0.14);
+          a.chest.rotation.x = sentry ? 0.15 : -Math.sin(ph) * 0.12 * spd;
+          a.neck.rotation.y = sentry ? Math.sin(elapsed * 1.9 + ph * 0.05) * 0.65 : 0;
+          a.tail.rotation.x = Math.sin(ph - 0.5) * 0.25 * spd;
+          a.legs.forEach((leg, i) => {
+            const lp = ph + (i === 1 || i === 2 ? Math.PI : 0);
+            leg.hip.rotation.x = sentry ? (i >= 2 ? 0.55 : -0.35) : Math.sin(lp) * 0.55 * spd;
+            leg.knee.rotation.x = sentry ? 0.35 : Math.max(0, Math.cos(lp)) * 0.45 * spd;
+          });
+        } else if (a.type === 'pheasant') {
+          const spd = Math.min(1, moveAmt);
+          a.bodyCore.position.y = 0.62 + Math.abs(Math.sin(ph)) * 0.08 * spd;
+          a.bodyCore.rotation.z = Math.sin(ph) * 0.08 * spd;
+          // Rapid neck pumping & sweeping barred tail lag!
+          a.neck.rotation.x = Math.sin(ph * 2) * 0.18 * spd + (isFleeing ? 0.22 : 0);
+          a.tail1.rotation.x = Math.sin(ph - 0.6) * 0.16 * spd + (isFleeing ? -0.18 : 0.05);
+          a.tail2.rotation.x = Math.sin(ph - 1.3) * 0.24 * spd;
+          // Panic-fluttering wings when startled/fleeing!
+          a.wings.forEach(w => {
+            if (isFleeing && spd > 0.3) {
+              w.grp.rotation.z = w.side * (0.68 + Math.sin(ph * 1.8) * 0.58);
+              w.grp.rotation.y = -w.side * 0.25;
+            } else {
+              w.grp.rotation.z = lerp(w.grp.rotation.z, -w.side * 1.25, 0.2);
+              w.grp.rotation.y = lerp(w.grp.rotation.y, -w.side * 0.92, 0.2);
+            }
+          });
+          a.birdLegs.forEach((leg, i) => {
+            const lp = ph + i * Math.PI, lift = Math.max(0, Math.cos(lp));
+            leg.hip.rotation.x = Math.sin(lp) * 0.65 * spd;
+            leg.ankle.rotation.x = -lift * 0.72 * spd;
+            leg.foot.rotation.x = lift * 0.45 * spd;
+          });
+        }
+      }
+
+      // MULTI-JOINT ARTICULATED POACHER HUNTER (pelvis, torso, backpack, hat, 2-joint legs & arms, rifle + muzzle flash!)
+      function buildHunter3D(coatMat, darkMat, skinMat, scopeMat) {
+        const root = new THREE.Group();
+        const pelvis = new THREE.Group(); pelvis.position.y = 1.18; root.add(pelvis);
+
+        const torso = new THREE.Group(); torso.position.y = 0.12;
+        const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.28, 1.12, 10), coatMat);
+        chest.position.y = 0.56; chest.castShadow = true; torso.add(chest);
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.14, 10), darkMat);
+        belt.position.y = 0.06; torso.add(belt);
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.68, 0.28), darkMat);
+        pack.position.set(0, 0.62, -0.34); pack.castShadow = true; torso.add(pack);
+
+        const neck = new THREE.Group(); neck.position.set(0, 1.18, 0);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 9), skinMat);
+        head.scale.set(0.92, 1.05, 0.98); head.position.y = 0.22; head.castShadow = true;
+        // Wide-brimmed ranger/poacher hat
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.04, 14), darkMat);
+        brim.position.set(0, 0.36, 0.02); brim.castShadow = true;
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.23, 0.22, 12), coatMat);
+        crown.position.set(0, 0.48, 0.0);
+        neck.add(head, brim, crown); torso.add(neck);
+
+        // 2-joint Legs (hip -> knee -> boot)
+        const legs = [-0.18, 0.18].map(lx => {
+          const hip = new THREE.Group(); hip.position.set(lx, 0, 0);
+          const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.115, 0.62, 8), darkMat);
+          thigh.position.y = -0.31; thigh.castShadow = true; hip.add(thigh);
+          const knee = new THREE.Group(); knee.position.set(0, -0.60, 0);
+          const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.092, 0.56, 8), darkMat);
+          shin.position.y = -0.28; shin.castShadow = true; knee.add(shin);
+          const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.30), darkMat);
+          boot.position.set(0, -0.54, 0.08); knee.add(boot);
+          hip.add(knee); pelvis.add(hip);
+          return { hip, knee };
+        });
+
+        // 2-joint Arms + Bolt-Action Rifle Pivot (tracks flying eagle elevation!)
+        const aimPivot = new THREE.Group(); aimPivot.position.set(0, 0.96, 0.08);
+        const armR = new THREE.Group(); armR.position.set(0.38, 0, 0);
+        const uaR = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.082, 0.50, 7), coatMat);
+        uaR.rotation.x = Math.PI * 0.45; uaR.position.set(0, -0.04, 0.24); armR.add(uaR);
+        const faR = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.44, 7), skinMat);
+        faR.rotation.set(Math.PI * 0.32, -0.35, 0); faR.position.set(-0.08, -0.02, 0.52); armR.add(faR);
+
+        const armL = new THREE.Group(); armL.position.set(-0.38, 0, 0);
+        const uaL = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.082, 0.52, 7), coatMat);
+        uaL.rotation.set(Math.PI * 0.42, 0.55, 0); uaL.position.set(0.16, -0.06, 0.24); armL.add(uaL);
+        const faL = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.50, 7), skinMat);
+        faL.rotation.set(Math.PI * 0.46, 0.52, 0); faL.position.set(0.34, -0.06, 0.62); armL.add(faL);
+
+        const rifleGrp = new THREE.Group(); rifleGrp.position.set(0.24, -0.02, 0.42);
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.85), new THREE.MeshStandardMaterial({ color: 0x5c361c, roughness: 0.72 }));
+        stock.position.set(0, -0.02, 0.05);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 1.38, 7), darkMat);
+        barrel.rotation.x = Math.PI * 0.5; barrel.position.set(0, 0.03, 0.72);
+        const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.42, 8), darkMat);
+        scope.rotation.x = Math.PI * 0.5; scope.position.set(0, 0.11, 0.32);
+        const scopeGlint = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), scopeMat);
+        scopeGlint.position.set(0, 0.11, 0.54);
+        const muzzleFlash = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), new THREE.MeshBasicMaterial({ color: 0xffdf70, transparent: true, opacity: 0 }));
+        muzzleFlash.position.set(0, 0.03, 1.48);
+        rifleGrp.add(stock, barrel, scope, scopeGlint, muzzleFlash);
+
+        aimPivot.add(armR, armL, rifleGrp);
+        torso.add(aimPivot); pelvis.add(torso);
+        return { root, pelvis, torso, neck, legs, aimPivot, rifleGrp, scopeGlint, muzzleFlash, flashT: 0, recoil: 0 };
+      }
+
+      function animateHunter(h, dt, elapsed, isAiming, isStaggered, targetElev) {
+        const rig = h.rig; if (!rig) return;
+        if (rig.flashT > 0) {
+          rig.flashT = Math.max(0, rig.flashT - dt);
+          rig.muzzleFlash.material.opacity = rig.flashT / 0.12;
+          rig.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.9);
+          rig.muzzleFlash.rotation.z = Math.random() * 6.28;
+        } else rig.muzzleFlash.material.opacity = 0;
+        rig.recoil = Math.max(0, rig.recoil - dt * 4.5);
+
+        if (isStaggered) {
+          const st = Math.sin(h.staggerTimer * 16);
+          rig.pelvis.position.y = 1.06 + Math.abs(st) * 0.06;
+          rig.torso.rotation.set(-0.34 - st * 0.14, st * 0.25, st * 0.30);
+          rig.neck.rotation.set(-0.22, -st * 0.35, 0);
+          rig.aimPivot.rotation.x = 0.65; // drops rifle!
+          rig.legs[0].hip.rotation.x = -0.35; rig.legs[0].knee.rotation.x = 0.58;
+          rig.legs[1].hip.rotation.x = 0.22;  rig.legs[1].knee.rotation.x = 0.38;
+        } else if (isAiming) {
+          // Braced crouched shooting stance tracking the eagle's exact elevation!
+          const pitchUp = -THREE.MathUtils.clamp(targetElev, -0.25, 1.15);
+          rig.pelvis.position.y = lerp(rig.pelvis.position.y, 1.08 + Math.sin(elapsed * 2.2) * 0.015, 0.18);
+          rig.torso.rotation.set(0.10 - rig.recoil * 0.16, -0.18, 0);
+          rig.neck.rotation.set(pitchUp * 0.55, 0.18, 0);
+          rig.aimPivot.rotation.set(pitchUp - rig.recoil * 0.22, 0, 0);
+          rig.rifleGrp.position.z = 0.42 - rig.recoil * 0.22;
+          rig.legs[0].hip.rotation.x = -0.32; rig.legs[0].knee.rotation.x = 0.42;
+          rig.legs[1].hip.rotation.x = 0.28;  rig.legs[1].knee.rotation.x = 0.24;
+          rig.scopeGlint.scale.setScalar(0.8 + h.aim * 1.1 + Math.sin(elapsed * 20) * 0.15);
+        } else {
+          // Alert patrol breathing & scanning
+          const sw = Math.sin(elapsed * 1.6 + h.heading);
+          rig.pelvis.position.y = lerp(rig.pelvis.position.y, 1.18 + Math.abs(sw) * 0.02, 0.15);
+          rig.torso.rotation.set(0, sw * 0.12, 0);
+          rig.neck.rotation.set(-0.08, Math.sin(elapsed * 0.8 + h.heading) * 0.45, 0);
+          rig.aimPivot.rotation.set(0.45, 0, 0);
+          rig.rifleGrp.position.z = 0.42;
+          rig.legs[0].hip.rotation.x = 0; rig.legs[0].knee.rotation.x = 0.08;
+          rig.legs[1].hip.rotation.x = 0; rig.legs[1].knee.rotation.x = 0.08;
+          rig.scopeGlint.scale.setScalar(0.6);
+        }
+      }
+
+      // Helper: rich procedural plumage/fur/scale textures
+      function makeEagleBodyTex(isRival) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 256);
+        if (isRival) {
+          g.addColorStop(0.0, '#1c0f0e'); g.addColorStop(0.18, '#5a1e18');
+          g.addColorStop(0.45, '#3b1b16'); g.addColorStop(0.8, '#26120e'); g.addColorStop(1.0, '#140a08');
+        } else {
+          // Authentic Golden Eagle: dark espresso body with shimmering golden-tawny nape hackles!
+          g.addColorStop(0.0, '#d8a64d'); g.addColorStop(0.16, '#b87d32');
+          g.addColorStop(0.32, '#5a3a22'); g.addColorStop(0.72, '#3d2515'); g.addColorStop(1.0, '#24150c');
+        }
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+        const r = mulberry32(isRival ? 7711 : 4429);
+        // Overlapping scalloped contour feathers across chest, back, and mantle
+        for (let row = 0; row < 28; row++) {
+          const y = row * 9.5;
+          const cols = 18;
+          const isNape = row < 7;
+          for (let col = 0; col < cols; col++) {
+            const x = col * (256 / cols) + (row % 2) * 7;
+            ctx.beginPath();
+            ctx.ellipse(x, y, 7.5 + r() * 2, 6.2 + r() * 1.5, (r() - 0.5) * 0.14, 0, Math.PI);
+            if (isNape) ctx.fillStyle = isRival ? (r() > 0.4 ? '#8a2b1e' : '#4a1812') : (r() > 0.35 ? '#e0b055' : '#9c6825');
+            else ctx.fillStyle = isRival ? (r() > 0.5 ? '#4c241d' : '#24110d') : (r() > 0.55 ? '#664328' : '#2f1c10');
+            ctx.globalAlpha = 0.42 + r() * 0.28; ctx.fill();
+            ctx.strokeStyle = isNape && !isRival ? 'rgba(255,228,158,0.32)' : 'rgba(18,10,6,0.32)';
+            ctx.lineWidth = 0.8; ctx.stroke();
+          }
+        }
+        const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; return t;
       }
 
       function createFeatherTex(baseHex, midHex, tipHex, barHex) {
         const c = document.createElement('canvas'); c.width = 128; c.height = 256; const ctx = c.getContext('2d');
-        ctx.save(); ctx.beginPath(); ctx.moveTo(64, 2); ctx.bezierCurveTo(118, 18, 124, 175, 84, 246);
-        ctx.quadraticCurveTo(64, 256, 44, 246); ctx.bezierCurveTo(4, 175, 10, 18, 64, 2); ctx.closePath(); ctx.clip();
+        ctx.save(); ctx.beginPath(); ctx.moveTo(64, 2); ctx.bezierCurveTo(118, 18, 126, 175, 86, 246);
+        ctx.quadraticCurveTo(64, 256, 42, 246); ctx.bezierCurveTo(2, 175, 10, 18, 64, 2); ctx.closePath(); ctx.clip();
         const g = ctx.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, baseHex); g.addColorStop(0.55, midHex); g.addColorStop(1, tipHex);
-        ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 256); ctx.fillStyle = barHex;
-        for (let y = 24; y < 215; y += 24) { ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.ellipse(64, y, 60, 8, 0, 0, 6.28); ctx.fill(); }
-        ctx.globalAlpha = 0.65; ctx.strokeStyle = '#9e8a72'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(64, 4); ctx.lineTo(64, 240); ctx.stroke();
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 256);
+        // Subtle fine feather barbs radiating from rachis shaft
+        ctx.strokeStyle = barHex; ctx.lineWidth = 1.0; ctx.globalAlpha = 0.26;
+        for (let y = 10; y < 248; y += 5) {
+          ctx.beginPath(); ctx.moveTo(64, y); ctx.lineTo(12, y + 12); ctx.moveTo(64, y); ctx.lineTo(116, y + 12); ctx.stroke();
+        }
+        // Subtle dark mottling bars
+        ctx.fillStyle = barHex;
+        for (let y = 26; y < 218; y += 26) { ctx.globalAlpha = 0.30; ctx.beginPath(); ctx.ellipse(64, y, 58, 7, 0, 0, 6.28); ctx.fill(); }
+        // Tapered glossy rachis shaft
+        ctx.globalAlpha = 0.72; ctx.strokeStyle = '#c4ab88'; ctx.lineWidth = 2.0; ctx.beginPath(); ctx.moveTo(64, 4); ctx.lineTo(64, 242); ctx.stroke();
         ctx.restore();
         const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
       }
 
+      const sharedTalonGeo = (() => {
+        const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, -0.008, 0.08),
+          new THREE.Vector3(0, -0.045, 0.145),
+          new THREE.Vector3(0, -0.105, 0.16)
+        ]), 8, 0.017, 6, false);
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const t = THREE.MathUtils.clamp(p.getZ(i) / 0.16, 0, 1);
+          const s = 1.0 - t * 0.82;
+          p.setX(i, p.getX(i) * s);
+        }
+        g.computeVertexNormals(); return g;
+      })();
+
       function buildTrueGoldenEagle(isRival = false) {
         const root = new THREE.Group();
-        const bodyTex = makeFurTex(isRival ? '#361914' : '#4a301d', isRival ? '#782c20' : '#b8823f', '#1c110a');
-        const featherTex = isRival ? createFeatherTex('#381c17', '#261310', '#120908', '#170c0a') : createFeatherTex('#543824', '#3b2719', '#1a110c', '#24170e');
-        const bodyMat = new THREE.MeshStandardMaterial({ map: bodyTex, roughness: 0.78 });
-        const darkSparMat = new THREE.MeshStandardMaterial({ color: isRival ? 0x24120f : 0x332014, roughness: 0.84 });
-        const featherMat = new THREE.MeshStandardMaterial({ map: featherTex, alphaTest: 0.15, transparent: true, roughness: 0.70, side: THREE.DoubleSide });
-        const cereMat = new THREE.MeshStandardMaterial({ color: 0x9c7228, roughness: 0.65 });
-        const beakMat = new THREE.MeshStandardMaterial({ color: 0x181a1e, roughness: 0.3 });
+        const bodyCore = new THREE.Group(); root.add(bodyCore);
 
-        const spine = [[0.001,-1.58,0.02],[0.18,-1.20,0.01],[0.32,-0.75,-0.02],[0.48,-0.25,-0.06],[0.56,0.28,-0.08],[0.52,0.75,-0.03],[0.40,1.15,0.04],[0.32,1.48,0.11],[0.30,1.74,0.14],[0.22,1.95,0.12],[0.09,2.07,0.08],[0.001,2.13,0.06]];
-        const segsZ = 32, segsR = 20, curveR = new THREE.SplineCurve(spine.map(s => new THREE.Vector2(s[1], s[0]))), curveY = new THREE.SplineCurve(spine.map(s => new THREE.Vector2(s[1], s[2])));
+        const bodyTex = makeEagleBodyTex(isRival);
+        const featherTex = isRival
+          ? createFeatherTex('#3d1a14', '#26110e', '#110706', '#160908')
+          : createFeatherTex('#6b472a', '#422a19', '#1b110b', '#26180f');
+        const covertTex = isRival
+          ? createFeatherTex('#542119', '#381611', '#1a0b09', '#200d0a')
+          : createFeatherTex('#8c6137', '#5a3a21', '#2b1b10', '#3d2716');
+        const tailTex = isRival
+          ? createFeatherTex('#421d17', '#2b130f', '#0f0605', '#170a08')
+          : createFeatherTex('#9e8564', '#5c4129', '#1a110b', '#2e2014');
+
+        const bodyMat = new THREE.MeshStandardMaterial({ map: bodyTex, roughness: 0.72, metalness: 0.05 });
+        const hackleMat = new THREE.MeshStandardMaterial({ color: isRival ? 0x8f2e20 : 0xd9a448, roughness: 0.58, metalness: 0.08 });
+        const darkSparMat = new THREE.MeshStandardMaterial({ color: isRival ? 0x26120e : 0x3b2516, roughness: 0.78 });
+        const featherMat = new THREE.MeshStandardMaterial({ map: featherTex, alphaTest: 0.14, transparent: true, roughness: 0.64, side: THREE.DoubleSide });
+        const covertMat = new THREE.MeshStandardMaterial({ map: covertTex, alphaTest: 0.14, transparent: true, roughness: 0.66, side: THREE.DoubleSide });
+        const tailFeatherMat = new THREE.MeshStandardMaterial({ map: tailTex, alphaTest: 0.14, transparent: true, roughness: 0.65, side: THREE.DoubleSide });
+        const cereMat = new THREE.MeshStandardMaterial({ color: 0xe0a92b, roughness: 0.48, metalness: 0.08 });
+        const legScaleMat = new THREE.MeshStandardMaterial({ color: 0xd9a22e, roughness: 0.55 });
+        const beakMat = new THREE.MeshStandardMaterial({ color: 0x161920, roughness: 0.24, metalness: 0.22 });
+        const irisMat = new THREE.MeshStandardMaterial({ color: isRival ? 0xff6229 : 0xf2b738, emissive: isRival ? 0x661200 : 0x382100, emissiveIntensity: 0.45, roughness: 0.18 });
+        const pupilMat = new THREE.MeshBasicMaterial({ color: 0x050507 });
+        const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+        // Sculpted muscular aerodynamic torso (stops cleanly at neck base so neck moves freely!)
+        const spine = [
+          [0.001, -1.52, 0.02], [0.19, -1.16, 0.01], [0.34, -0.70, -0.02],
+          [0.49, -0.18, -0.06], [0.58, 0.34, -0.08], [0.54, 0.80, -0.02],
+          [0.43, 1.18, 0.05],   [0.32, 1.44, 0.10],  [0.22, 1.54, 0.12]
+        ];
+        const segsZ = 28, segsR = 20;
+        const curveR = new THREE.SplineCurve(spine.map(s => new THREE.Vector2(s[1], s[0])));
+        const curveY = new THREE.SplineCurve(spine.map(s => new THREE.Vector2(s[1], s[2])));
         const bodyGeo = new THREE.BufferGeometry(), verts = [], uvs = [], indices = [];
         for (let iz = 0; iz <= segsZ; iz++) {
           const t = iz / segsZ, ptR = curveR.getPoint(t), ptY = curveY.getPoint(t), z = ptR.x, rad = Math.max(0.001, ptR.y), yC = ptY.y;
-          for (let ir = 0; ir <= segsR; ir++) { const u = ir / segsR, ang = u * 6.28318; verts.push(Math.cos(ang) * rad * 1.08, yC + Math.sin(ang) * rad * (Math.sin(ang) < 0 ? 0.94 : 0.84), z); uvs.push(u, 1.0 - t); }
+          for (let ir = 0; ir <= segsR; ir++) {
+            const u = ir / segsR, ang = u * 6.28318;
+            // Deeper keel breastbone below for true raptor silhouette
+            const yMod = Math.sin(ang) < 0 ? 1.02 : 0.82;
+            const xMod = 1.06 + (t > 0.45 && t < 0.78 ? 0.06 : 0);
+            verts.push(Math.cos(ang) * rad * xMod, yC + Math.sin(ang) * rad * yMod, z);
+            uvs.push(u, 1.0 - t);
+          }
         }
-        for (let iz = 0; iz < segsZ; iz++) for (let ir = 0; ir < segsR; ir++) { const a = iz * (segsR + 1) + ir, b = a + segsR + 1; indices.push(a, a + 1, b, a + 1, b + 1, b); }
-        bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); bodyGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        for (let iz = 0; iz < segsZ; iz++) for (let ir = 0; ir < segsR; ir++) {
+          const a = iz * (segsR + 1) + ir, b = a + segsR + 1; indices.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+        bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+        bodyGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         bodyGeo.setIndex(indices); bodyGeo.computeVertexNormals();
-        const seamlessBody = new THREE.Mesh(bodyGeo, bodyMat); seamlessBody.castShadow = true; root.add(seamlessBody);
+        const seamlessBody = new THREE.Mesh(bodyGeo, bodyMat); seamlessBody.castShadow = true; seamlessBody.receiveShadow = true;
+        bodyCore.add(seamlessBody);
 
-        const foldedWingsGrp = new THREE.Group();
-        [-1, 1].forEach(s => { const fw = new THREE.Mesh(new THREE.SphereGeometry(0.30, 12, 10), bodyMat); fw.scale.set(0.65, 0.88, 2.8); fw.position.set(s * 0.35, 0.03, 0.05); fw.rotation.y = s * -0.09; foldedWingsGrp.add(fw); });
-        foldedWingsGrp.visible = false; root.add(foldedWingsGrp);
+        // Keel chest muscle contour (expands slightly when breathing!)
+        const chestPuff = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 12), bodyMat);
+        chestPuff.scale.set(0.95, 0.78, 1.25); chestPuff.position.set(0, -0.14, 0.56);
+        bodyCore.add(chestPuff);
 
-        const headDetails = new THREE.Group(); headDetails.position.set(0, 0.11, 1.75);
-        const cere = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), cereMat); cere.scale.set(0.82, 0.76, 1.15); cere.position.set(0, -0.02, 0.31);
-        const beakG = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0,-0.01,0.32), new THREE.Vector3(0,-0.03,0.50), new THREE.Vector3(0,-0.12,0.62), new THREE.Vector3(0,-0.22,0.62)]), 10, 0.078, 8, false);
-        const bp = beakG.attributes.position;
-        for (let i = 0; i < bp.count; i++) bp.setX(i, bp.getX(i) * (1.0 - THREE.MathUtils.clamp((bp.getZ(i) - 0.32) / 0.31, 0, 1) * 0.9));
-        beakG.computeVertexNormals(); headDetails.add(cere, new THREE.Mesh(beakG, beakMat));
-        const beakCarryNode = new THREE.Group(); beakCarryNode.position.set(0, -0.22, 0.58); headDetails.add(beakCarryNode);
-        root.add(headDetails);
+        // Smooth rump/tail-base plumage mantle
+        const rumpCovert = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), covertMat);
+        rumpCovert.scale.set(1.38, 0.48, 1.45); rumpCovert.position.set(0, 0.08, -1.16);
+        bodyCore.add(rumpCovert);
 
-        const legPivot = new THREE.Group(); legPivot.position.set(0, -0.24, 0.08);
-        const legs = [];
-        [-0.21, 0.21].forEach(xOff => {
-          const leg = new THREE.Group(); leg.position.x = xOff;
-          const thigh = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.52, 9), darkSparMat); thigh.rotation.x = Math.PI; thigh.position.y = -0.20;
-          const tarsus = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.30, 8), cereMat); tarsus.position.y = -0.52;
-          leg.add(thigh, tarsus);
-          [-0.06, 0, 0.06].forEach(tx => { const toe = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.22, 6), beakMat); toe.position.set(tx, -0.66, 0.11); toe.rotation.x = 1.57; leg.add(toe); });
-          legPivot.add(leg); legs.push(leg);
+        // 3-JOINT ARTICULATED NECK -> HEAD -> LOWER JAW (for gaze stabilization, head-bob, screech, feeding!)
+        const neckBase = new THREE.Group(); neckBase.position.set(0, 0.14, 1.28);
+        const neckLower = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.40, 12), hackleMat);
+        neckLower.rotation.x = Math.PI * 0.42; neckLower.position.set(0, 0.03, 0.14); neckLower.castShadow = true;
+        neckBase.add(neckLower);
+        // Sculpted golden nape hackle cape feathers ringing the neck
+        for (let k = 0; k < 10; k++) {
+          const ang = (k / 10) * Math.PI * 2;
+          const hck = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 5), hackleMat);
+          hck.position.set(Math.sin(ang) * 0.24, Math.cos(ang) * 0.17 + 0.04, 0.04);
+          hck.rotation.x = -1.25; hck.rotation.z = -Math.sin(ang) * 0.28;
+          neckBase.add(hck);
+        }
+
+        const neckMid = new THREE.Group(); neckMid.position.set(0, 0.08, 0.30);
+        const neckUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, 0.30, 12), hackleMat);
+        neckUpper.rotation.x = Math.PI * 0.46; neckUpper.position.set(0, 0.02, 0.12);
+        neckMid.add(neckUpper);
+
+        const headPivot = new THREE.Group(); headPivot.position.set(0, 0.04, 0.26);
+        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.235, 14, 12), hackleMat);
+        skull.scale.set(0.88, 0.84, 1.26); skull.castShadow = true; headPivot.add(skull);
+
+        // Fierce raptor supraorbital brow ridges & glossy amber eyes with glint!
+        [-1, 1].forEach(s => {
+          const eyeGrp = new THREE.Group(); eyeGrp.position.set(s * 0.165, 0.045, 0.14);
+          const iris = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), irisMat); iris.scale.set(0.75, 1, 1);
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), pupilMat); pupil.position.set(s * 0.022, 0, 0.015);
+          const glint = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), glintMat); glint.position.set(s * 0.032, 0.018, 0.024);
+          eyeGrp.add(iris, pupil, glint);
+          headPivot.add(eyeGrp);
+
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.038, 0.17), darkSparMat);
+          brow.position.set(s * 0.158, 0.092, 0.155);
+          brow.rotation.set(0.18, s * -0.22, s * -0.28);
+          headPivot.add(brow);
         });
-        const clawCarryNode = new THREE.Group(); clawCarryNode.position.set(0, -0.74, 0.12); legPivot.add(clawCarryNode);
-        root.add(legPivot);
 
-        const tailPivot = new THREE.Group(); tailPivot.position.set(0, 0.01, -1.32);
+        // Yellow waxy cere + deeply hooked upper raptorial beak
+        const cere = new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), cereMat);
+        cere.scale.set(0.84, 0.78, 1.22); cere.position.set(0, -0.015, 0.27);
+        const beakG = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, -0.005, 0.27),
+          new THREE.Vector3(0, -0.025, 0.45),
+          new THREE.Vector3(0, -0.10, 0.56),
+          new THREE.Vector3(0, -0.215, 0.56)
+        ]), 10, 0.078, 8, false);
+        const bp = beakG.attributes.position;
+        for (let i = 0; i < bp.count; i++) {
+          const bt = THREE.MathUtils.clamp((bp.getZ(i) - 0.27) / 0.30, 0, 1);
+          bp.setX(i, bp.getX(i) * (1.0 - bt * 0.88));
+        }
+        beakG.computeVertexNormals();
+        headPivot.add(cere, new THREE.Mesh(beakG, beakMat));
+
+        // Articulated lower mandible (opens during screech, feeding & dive strike!)
+        const lowerJaw = new THREE.Group(); lowerJaw.position.set(0, -0.055, 0.21);
+        const jawMesh = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.26, 7), beakMat);
+        jawMesh.scale.set(0.82, 1.0, 0.55); jawMesh.rotation.x = Math.PI * 0.54; jawMesh.position.set(0, -0.01, 0.12);
+        lowerJaw.add(jawMesh); headPivot.add(lowerJaw);
+
+        const beakCarryNode = new THREE.Group(); beakCarryNode.position.set(0, -0.19, 0.53); headPivot.add(beakCarryNode);
+        neckMid.add(headPivot); neckBase.add(neckMid); bodyCore.add(neckBase);
+
+        // 4-JOINT ARTICULATED LEGS (Hip -> Knee/Drumstick -> Ankle/Tarsus -> 4 Hooked Talons!)
+        const legPivot = new THREE.Group(); legPivot.position.set(0, -0.22, 0.06);
+        const legs = [];
+        [-0.22, 0.22].forEach((xOff, li) => {
+          const hip = new THREE.Group(); hip.position.x = xOff;
+          // Feathered thigh pantaloon
+          const thighMesh = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.44, 10), darkSparMat);
+          thighMesh.rotation.x = Math.PI; thighMesh.scale.set(0.88, 1.0, 1.12); thighMesh.position.set(0, -0.16, 0.02); thighMesh.castShadow = true;
+          hip.add(thighMesh);
+
+          const knee = new THREE.Group(); knee.position.set(0, -0.32, 0.06);
+          const shinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.055, 0.28, 8), darkSparMat);
+          shinMesh.position.set(0, -0.12, -0.04); shinMesh.rotation.x = 0.28; knee.add(shinMesh);
+
+          const ankle = new THREE.Group(); ankle.position.set(0, -0.25, -0.08);
+          const tarsusMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.048, 0.28, 8), legScaleMat);
+          tarsusMesh.position.set(0, -0.14, 0.02); tarsusMesh.rotation.x = -0.14; ankle.add(tarsusMesh);
+
+          const foot = new THREE.Group(); foot.position.set(0, -0.27, 0.04);
+          const toes = [];
+          // 3 forward toes + 1 rear hallux thumb toe!
+          [
+            { yaw: -0.38, len: 0.21, isRear: false },
+            { yaw:  0.00, len: 0.25, isRear: false },
+            { yaw:  0.38, len: 0.20, isRear: false },
+            { yaw:  Math.PI, len: 0.17, isRear: true }
+          ].forEach(td => {
+            const toePivot = new THREE.Group(); toePivot.rotation.y = td.yaw;
+            const phal = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.025, td.len, 6), legScaleMat);
+            phal.rotation.x = Math.PI * 0.5; phal.position.set(0, -0.005, td.len * 0.5);
+            const talon = new THREE.Mesh(sharedTalonGeo, beakMat);
+            talon.position.set(0, -0.004, td.len);
+            talon.scale.setScalar(td.isRear ? 1.15 : 1.0);
+            toePivot.add(phal, talon);
+            foot.add(toePivot);
+            toes.push({ pivot: toePivot, isRear: td.isRear });
+          });
+
+          ankle.add(foot); knee.add(ankle); hip.add(knee); legPivot.add(hip);
+          legs.push({ hip, knee, ankle, foot, toes, side: li === 0 ? -1 : 1 });
+        });
+        const clawCarryNode = new THREE.Group(); clawCarryNode.position.set(0, -0.82, 0.09); legPivot.add(clawCarryNode);
+        bodyCore.add(legPivot);
+
+        // LAYERED ARTICULATED TAIL (11 overlapping rectrices + under-tail coverts)
+        const tailPivot = new THREE.Group(); tailPivot.position.set(0, 0.02, -1.28);
         const tailFeathers = [];
         for (let i = -5; i <= 5; i++) {
-          const tf = new THREE.Mesh(tailFeatherG, featherMat); tf.position.set(i * 0.018, -Math.abs(i) * 0.003, 0.08);
-          tf.scale.set(0.98, 1, 1.0 - Math.pow(Math.abs(i) / 5.5, 2.0) * 0.18); tf.castShadow = true; tailPivot.add(tf); tailFeathers.push({ mesh: tf, idx: i });
+          const tf = new THREE.Mesh(tailFeatherG, tailFeatherMat);
+          tf.position.set(i * 0.02, -Math.abs(i) * 0.004, 0.08);
+          tf.scale.set(1.06, 1, 1.04 - Math.pow(Math.abs(i) / 5.5, 2.0) * 0.16);
+          tf.castShadow = true; tailPivot.add(tf);
+          tailFeathers.push({ mesh: tf, idx: i });
         }
-        root.add(tailPivot);
+        const underTail = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), covertMat);
+        underTail.scale.set(1.4, 0.34, 1.55); underTail.position.set(0, -0.06, -0.25);
+        tailPivot.add(underTail);
+        bodyCore.add(tailPivot);
 
+        // TRUE 4-JOINT ARTICULATED WINGS (Shoulder/Humerus -> Elbow/Forearm -> Wrist/Hand -> Primary Slotted Fingers + Alula!)
         function buildWing(side) {
-          const shoulder = new THREE.Group(); shoulder.position.set(side * 0.28, 0.04, 0.42);
-          const leadGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(side*0.1,-0.02,0.04), new THREE.Vector3(side*0.72,0.01,0.22), new THREE.Vector3(side*1.48,0.01,0.24), new THREE.Vector3(side*2.05,0,0.18)]), 12, 0.14, 8, false);
-          const lp = leadGeo.attributes.position;
-          for (let i = 0; i < lp.count; i++) { const wt = THREE.MathUtils.clamp(Math.abs(lp.getX(i)) / 2.05, 0, 1); lp.setY(i, lp.getY(i) * 0.42 * THREE.MathUtils.smoothstep(wt, 0, 0.22) * (1 - wt * 0.45)); }
-          leadGeo.computeVertexNormals(); shoulder.add(new THREE.Mesh(leadGeo, darkSparMat));
+          const shoulder = new THREE.Group(); shoulder.position.set(side * 0.28, 0.08, 0.48);
 
-          for (let s = 0; s < 14; s++) {
-            const t = s / 13, zLead = 0.22 + Math.sin(t * Math.PI) * 0.06, sec = new THREE.Mesh(secFeatherG, featherMat);
-            sec.position.set(side * (0.14 + t * 1.88), -0.005 + Math.sin(t * Math.PI) * 0.02, zLead);
-            sec.scale.set(1.18, 1, 1.12 - t * 0.10); sec.rotation.y = side * (-0.02 - t * 0.07); sec.castShadow = true; shoulder.add(sec);
+          // Upper arm (humerus) thick airfoil & leading-edge patagium
+          const humGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(side * 0.48, 0.025, 0.12),
+            new THREE.Vector3(side * 0.98, 0.015, 0.06)
+          ]), 8, 0.145, 8, false);
+          const hp = humGeo.attributes.position;
+          for (let i = 0; i < hp.count; i++) hp.setY(i, hp.getY(i) * 0.56);
+          humGeo.computeVertexNormals();
+          const humMesh = new THREE.Mesh(humGeo, darkSparMat); humMesh.castShadow = true; shoulder.add(humMesh);
+
+          // Overlapping scapular & inner covert rows on upper arm
+          for (let c = 0; c < 6; c++) {
+            const t = c / 5;
+            const cov = new THREE.Mesh(covFeatherG, covertMat);
+            cov.position.set(side * (0.06 + t * 0.92), 0.048 - t * 0.008, 0.10 - t * 0.02);
+            cov.scale.set(1.22, 1.0, 1.18); cov.rotation.y = side * (-0.06 - t * 0.04); cov.castShadow = true;
+            shoulder.add(cov);
           }
-          const wrist = new THREE.Group(); wrist.position.set(side * 2.02, 0, 0.18);
+          // Inner tertial feathers attached to humerus
+          const tertials = [];
+          for (let s = 0; s < 5; s++) {
+            const t = s / 4;
+            const tf = new THREE.Mesh(secFeatherG, featherMat);
+            tf.position.set(side * (0.10 + t * 0.85), 0.005, 0.05);
+            tf.scale.set(1.22, 1.0, 1.05 + Math.sin(t * Math.PI) * 0.08);
+            tf.rotation.y = side * (-0.03 - t * 0.03); tf.castShadow = true;
+            shoulder.add(tf); tertials.push(tf);
+          }
+
+          // ELBOW JOINT (Forearm / Radius-Ulna)
+          const elbow = new THREE.Group(); elbow.position.set(side * 0.96, 0.015, 0.06);
+          const foreGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(side * 0.62, 0.015, 0.12),
+            new THREE.Vector3(side * 1.18, 0.0, 0.16)
+          ]), 9, 0.12, 8, false);
+          const fp = foreGeo.attributes.position;
+          for (let i = 0; i < fp.count; i++) fp.setY(i, fp.getY(i) * 0.48);
+          foreGeo.computeVertexNormals();
+          const foreMesh = new THREE.Mesh(foreGeo, darkSparMat); foreMesh.castShadow = true; elbow.add(foreMesh);
+
+          // Upper forearm coverts
+          for (let c = 0; c < 7; c++) {
+            const t = c / 6;
+            const cov = new THREE.Mesh(covFeatherG, covertMat);
+            cov.position.set(side * (0.08 + t * 1.08), 0.038, 0.10 + t * 0.06);
+            cov.scale.set(1.16, 1.0, 1.08 - t * 0.08); cov.castShadow = true;
+            elbow.add(cov);
+          }
+          // Individual secondary flight feathers (flex subtly with air load!)
+          const secondaries = [];
+          for (let s = 0; s < 9; s++) {
+            const t = s / 8;
+            const sec = new THREE.Mesh(secFeatherG, featherMat);
+            sec.position.set(side * (0.06 + t * 1.12), -0.004, 0.10 + t * 0.06);
+            sec.scale.set(1.18, 1.0, 1.14 - t * 0.10);
+            const baseYaw = side * (-0.04 - t * 0.07);
+            sec.rotation.y = baseYaw; sec.castShadow = true;
+            elbow.add(sec); secondaries.push({ mesh: sec, baseYaw, t });
+          }
+
+          // ALULA (Thumb-winglet anti-stall slot feather — deploys automatically on high AoA / landing flare!)
+          const alula = new THREE.Group(); alula.position.set(side * 1.10, 0.055, 0.20);
+          for (let a = 0; a < 3; a++) {
+            const af = new THREE.Mesh(covFeatherG, darkSparMat);
+            af.scale.set(0.32, 1.0, 0.56 - a * 0.08);
+            af.position.set(side * a * 0.08, a * 0.008, -a * 0.03);
+            af.rotation.y = side * (-0.45 - a * 0.12);
+            alula.add(af);
+          }
+          elbow.add(alula);
+
+          // WRIST JOINT (Carpometacarpus / Hand Wing)
+          const wrist = new THREE.Group(); wrist.position.set(side * 1.18, 0.0, 0.16);
+          const handGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(side * 0.65, 0.01, -0.08),
+            new THREE.Vector3(side * 1.18, 0.0, -0.22)
+          ]), 7, 0.085, 7, false);
+          const hnp = handGeo.attributes.position;
+          for (let i = 0; i < hnp.count; i++) hnp.setY(i, hnp.getY(i) * 0.42);
+          handGeo.computeVertexNormals();
+          wrist.add(new THREE.Mesh(handGeo, darkSparMat));
+
+          // 10 Individual Primary Flight Feathers (outer 5 slotted/fingered like a real Golden Eagle!)
           const primaries = [];
           for (let p = 0; p < 10; p++) {
-            const pt = p / 9, pri = new THREE.Mesh(priFeatherG, featherMat);
-            pri.position.set(side * (0.06 + pt * 1.48), -p * 0.0025, 0.02 - pt * 0.25);
-            pri.scale.set(pt > 0.5 ? (0.82 - (pt - 0.5) * 0.42) : 1.02, 1, 1.05 + Math.sin(pt * Math.PI) * 0.28 - Math.pow(pt, 2.2) * 0.24);
-            const baseYaw = side * (-0.12 - Math.pow(pt, 1.15) * 1.08);
-            pri.rotation.y = baseYaw; pri.castShadow = true; wrist.add(pri); primaries.push({ mesh: pri, baseYaw, pt });
+            const pt = p / 9;
+            const pri = new THREE.Mesh(priFeatherG, featherMat);
+            pri.position.set(side * (0.04 + pt * 1.48), -p * 0.003, 0.04 - pt * 0.28);
+            const isFinger = p >= 5;
+            pri.scale.set(isFinger ? (0.76 - (pt - 0.5) * 0.40) : 1.06, 1.0, 1.06 + Math.sin(pt * Math.PI) * 0.30 - Math.pow(pt, 2.2) * 0.24);
+            const baseYaw = side * (-0.12 - Math.pow(pt, 1.15) * 1.12);
+            pri.rotation.y = baseYaw; pri.castShadow = true; wrist.add(pri);
+            primaries.push({ mesh: pri, baseYaw, pt, isFinger });
           }
-          const tipNode = new THREE.Object3D(); tipNode.position.set(side * 2.45, 0, -0.58); wrist.add(tipNode);
-          shoulder.add(wrist); return { shoulder, wrist, primaries, tipNode, side };
+
+          const tipNode = new THREE.Object3D(); tipNode.position.set(side * 2.48, 0.04, -0.58);
+          wrist.add(tipNode);
+          elbow.add(wrist);
+          shoulder.add(elbow);
+          return { shoulder, elbow, wrist, alula, secondaries, tertials, primaries, tipNode, side };
         }
-        const leftWing = buildWing(-1), rightWing = buildWing(1); root.add(leftWing.shoulder, rightWing.shoulder);
-        return { root, foldedWingsGrp, headDetails, beakCarryNode, clawCarryNode, legPivot, legs, leftWing, rightWing, tailPivot, tailFeathers };
+
+        const leftWing = buildWing(-1), rightWing = buildWing(1);
+        bodyCore.add(leftWing.shoulder, rightWing.shoulder);
+
+        return {
+          root, bodyCore, chestPuff,
+          neckBase, neckMid, headDetails: headPivot, lowerJaw, beakCarryNode,
+          legPivot, legs, clawCarryNode,
+          leftWing, rightWing, tailPivot, tailFeathers,
+          foldAmt: 0, crouchAmt: 0, prevLookYaw: 0, lookYaw: 0
+        };
       }
 
       const playerBird = buildTrueGoldenEagle(false); scene.add(playerBird.root);
@@ -1122,7 +1917,7 @@
           const slope = Math.hypot(rawHeight(rx + 4, rz) - rh, rawHeight(rx, rz + 4) - rh) / 4, reg = getRegionType(rx, rz);
           if (rh > WATER_LEVEL - 0.5 && (rh > 105 || slope > 0.28 || reg === 'canyon' || rand() < 0.16)) {
             const sc = (rh > 105 || slope > 0.28) ? (0.8 + rand() * 1.4) : (0.35 + rand() * 0.55);
-            dummy.position.set(rx, rh - sc * 0.45, rz);
+            dummy.position.set(rx, rh - sc * 0.92, rz);
             dummy.scale.set(sc, (reg === 'canyon' && rand() < 0.45) ? sc * 2.2 : sc * (0.75 + rand() * 0.7), sc);
             dummy.rotation.set((rand() - 0.5) * 0.25, rand() * 6.28, (rand() - 0.5) * 0.25); dummy.updateMatrix();
             rInst.setMatrixAt(rCnt, dummy.matrix);
@@ -1184,7 +1979,7 @@
           if (th > WATER_LEVEL + 0.8 && th < 245 && Math.abs(rawHeight(tx + 4, tz) - th) / 4 < 0.88 && noise2D(tx * 0.004, tz * 0.004) > -0.18) {
             const isSpruce = reg === 'glacial' || th > 115 || (reg === 'emerald' && rand() < 0.52);
             const sc = (0.78 + rand() * 0.58) * ((reg === 'emerald' && isSpruce && th < 90) ? 1.4 : 1.0);
-            dummy.position.set(tx, th - 0.35, tz); dummy.rotation.set(0, rand() * 6.28, 0); dummy.scale.setScalar(sc); dummy.updateMatrix();
+            dummy.position.set(tx, th - 1.15, tz); dummy.rotation.set(0, rand() * 6.28, 0); dummy.scale.setScalar(sc); dummy.updateMatrix();
             if (isSpruce) {
               sTrunks.setMatrixAt(sCnt, dummy.matrix); sCrowns.setMatrixAt(sCnt, dummy.matrix);
               col.setHSL(reg === 'glacial' ? 0.46 : 0.28, reg === 'glacial' ? 0.25 : 0.44, 0.20 + rand() * 0.1);
@@ -1226,18 +2021,12 @@
           for (let s = 0; s < sq; s++) {
             const hx = bx + (rand() - 0.5) * 28, hz = bz + (rand() - 0.5) * 28, hh = getExactGroundHeight(hx, hz);
             if (hh > WATER_LEVEL + 2.5 && hh < 185) {
-              const hGrp = new THREE.Group(); hGrp.position.set(hx, hh, hz);
-              const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 1.4, 7), hunterDarkMat); legL.position.set(-0.16, 0.7, 0);
-              const legR = legL.clone(); legR.position.x = 0.16;
-              const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.29, 1.38, 9), hunterCoatMat); torso.position.y = 2.0; torso.castShadow = true;
-              const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 9, 8), hunterSkinMat); head.position.y = 2.9;
-              const rifle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.75, 6), hunterDarkMat); rifle.rotation.x = 1.45; rifle.position.set(0.22, 2.25, 0.68);
-              const scopeGlint = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 7), hunterScopeMat); scopeGlint.position.set(0.22, 2.38, 1.15);
-              hGrp.add(legL, legR, torso, head, rifle, scopeGlint);
+              const hRig = buildHunter3D(hunterCoatMat, hunterDarkMat, hunterSkinMat, hunterScopeMat);
+              hRig.root.position.set(hx, hh, hz);
               const sGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
               const sLine = new THREE.Line(sGeo, new THREE.LineBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0 }));
-              sLine.frustumCulled = false; grp.add(hGrp, sLine); addBeacon(hGrp, threatAuraTex, 20, 0.2);
-              chunkHunters.push({ kind: 'hunter', label: 'Poacher Hunter', mesh: hGrp, legL, legR, scopeGlint, pos: new THREE.Vector3(hx, hh + 2.2, hz), hp: 3, maxHp: 3, staggerTimer: 0, respawnTimer: 0, alive: true, heading: rand() * 6.28, aim: 0, sLine });
+              sLine.frustumCulled = false; grp.add(hRig.root, sLine); addBeacon(hRig.root, threatAuraTex, 20, 0.2);
+              chunkHunters.push({ kind: 'hunter', label: 'Poacher Hunter', mesh: hRig.root, rig: hRig, scopeGlint: hRig.scopeGlint, pos: new THREE.Vector3(hx, hh + 2.2, hz), hp: 3, maxHp: 3, staggerTimer: 0, respawnTimer: 0, alive: true, heading: rand() * 6.28, aim: 0, sLine });
             }
           }
         }
@@ -1280,22 +2069,39 @@
           grp.add(bGrp); balloon = { grp: bGrp, baseY: bGrp.position.y, ph: rand() * 6.28 };
         }
 
-        // Dense Sky Bird Flocks (Geese & 24-Bird Starling Murmurations!)
+        // Dense Sky Bird Flocks (Articulated 2-Joint Geese & 22-Bird Starling Murmurations!)
         let flock = null;
         if (isOriginFront || rand() < 0.94) {
           const isGeese = isOriginFront || rand() < 0.48;
-          const fMat = new THREE.MeshStandardMaterial({ color: isGeese ? 0xe2e8f0 : 0x222934, roughness: 0.7, side: THREE.DoubleSide });
+          const fMat = new THREE.MeshStandardMaterial({ color: isGeese ? 0xeef2f6 : 0x202733, roughness: 0.62, metalness: isGeese ? 0.05 : 0.25, side: THREE.DoubleSide });
+          const fNeckMat = new THREE.MeshStandardMaterial({ color: isGeese ? 0x1e2228 : 0x2a3444, roughness: 0.65 });
           const center = new THREE.Vector3(isOriginFront ? 42 : ox + 120, Math.max(WATER_LEVEL, rawHeight(ox + 120, oz + 120)) + (isOriginFront ? 62 : 42 + rand() * 115), isOriginFront ? 85 : oz + 120);
           const birds = [], cnt = isGeese ? 11 : 22;
           for (let b = 0; b < cnt; b++) {
-            const bg = new THREE.Group(), sc = isGeese ? 1.35 : 0.85;
-            const body = new THREE.Mesh(new THREE.ConeGeometry(0.18 * sc, 0.95 * sc, 6), fMat); body.rotation.x = 1.57;
-            const wL = new THREE.Mesh(covFeatherG, fMat); wL.rotation.y = -1.57; wL.scale.set(sc, 1, sc * 1.25); wL.position.x = -0.1;
-            const wR = new THREE.Mesh(covFeatherG, fMat); wR.rotation.y = 1.57;  wR.scale.set(sc, 1, sc * 1.25); wR.position.x = 0.1;
-            bg.add(body, wL, wR);
+            const bg = new THREE.Group(), sc = isGeese ? 1.38 : 0.88;
+            const body = new THREE.Mesh(new THREE.SphereGeometry(0.24 * sc, 9, 8), fMat);
+            body.scale.set(0.88, 0.82, 2.35);
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * sc, 0.08 * sc, (isGeese ? 0.65 : 0.26) * sc, 6), fNeckMat);
+            neck.rotation.x = Math.PI * 0.46; neck.position.set(0, 0.04 * sc, (isGeese ? 0.62 : 0.42) * sc);
+            const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16 * sc, 0.42 * sc, 4), fNeckMat);
+            tail.scale.set(1.2, 1, 0.35); tail.rotation.x = -Math.PI * 0.5; tail.position.set(0, 0.02 * sc, -0.62 * sc);
+
+            const makeFlockWing = (side) => {
+              const sh = new THREE.Group(); sh.position.set(side * 0.14 * sc, 0.05 * sc, 0.12 * sc);
+              const inner = new THREE.Mesh(covFeatherG, fMat);
+              inner.rotation.y = side * Math.PI * 0.5; inner.scale.set(sc * 0.9, 1, sc * 0.95);
+              const wr = new THREE.Group(); wr.position.set(side * 0.72 * sc, 0, -0.02 * sc);
+              const outer = new THREE.Mesh(priFeatherG, fMat);
+              outer.rotation.y = side * Math.PI * 0.44; outer.scale.set(sc * 0.65, 1, sc * 0.72);
+              wr.add(outer); sh.add(inner, wr);
+              return { sh, wr, side };
+            };
+            const wL = makeFlockWing(-1), wR = makeFlockWing(1);
+            bg.add(body, neck, tail, wL.sh, wR.sh);
             const side = b % 2 === 0 ? 1 : -1, rk = Math.ceil(b / 2);
-            const off = isGeese ? new THREE.Vector3(side * rk * 3.4, 0, -rk * 3.6) : new THREE.Vector3((rand() - 0.5) * 28, (rand() - 0.5) * 11, (rand() - 0.5) * 28);
-            bg.position.copy(center).add(off); grp.add(bg); birds.push({ mesh: bg, wL, wR, off, ph: rand() * 6.28 });
+            const off = isGeese ? new THREE.Vector3(side * rk * 3.8, -rk * 0.15, -rk * 4.0) : new THREE.Vector3((rand() - 0.5) * 28, (rand() - 0.5) * 11, (rand() - 0.5) * 28);
+            bg.position.copy(center).add(off); grp.add(bg);
+            birds.push({ mesh: bg, wL, wR, off, ph: rand() * 6.28, prevY: center.y });
           }
           flock = { isGeese, home: center.clone(), center, angle: rand() * 6.28, birds };
         }
@@ -1528,35 +2334,197 @@
         }
       }
 
+      // Asymmetric avian wingbeat helper (55% authoritative downstroke, 45% tucked recovery upstroke)
+      function avianStroke(phase) {
+        const u = ((phase % 6.2831853) + 6.2831853) % 6.2831853 / 6.2831853;
+        if (u < 0.56) {
+          const t = u / 0.56;
+          return { lift: Math.cos(t * Math.PI), vel: -Math.sin(t * Math.PI) * 1.15, isUp: 0 };
+        }
+        const t = (u - 0.56) / 0.44;
+        return { lift: -Math.cos(t * Math.PI), vel: Math.sin(t * Math.PI) * 1.35, isUp: Math.sin(t * Math.PI) };
+      }
+
       function animateEagle(bird, cycle, flapAmt, diveAmt, isFolded, talonAmt, tailFan, pitchV, rollV, windRuffle, walkStride = 0, shakeAmt = 0, strikePhase = 0, eatPhase = 0) {
-        bird.leftWing.shoulder.visible = !isFolded; bird.rightWing.shoulder.visible = !isFolded; bird.foldedWingsGrp.visible = isFolded;
-        if (isFolded) {
-          bird.foldedWingsGrp.rotation.z = shakeAmt * Math.sin(cycle * 14) * 0.18;
-          if (eatPhase > 0) { const pk = Math.sin(eatPhase * 22); bird.headDetails.position.set(0, 0.02 + pk * 0.14, 1.65 - pk * 0.12); bird.headDetails.rotation.x = 0.65 + pk * 0.45; }
-          else { bird.headDetails.position.set(0, 0.11, 1.75 + Math.sin(walkStride * 2) * 0.06); bird.headDetails.rotation.x = 0; }
-          bird.legPivot.visible = true; bird.legPivot.rotation.x = -0.16 + strikePhase * 1.1;
-          bird.legs[0].rotation.x = Math.sin(walkStride) * 0.55; bird.legs[1].rotation.x = -Math.sin(walkStride) * 0.55;
+        // Smooth continuous transition between flying & folded perched wings (no popping!)
+        const targetFold = isFolded ? 1.0 : 0.0;
+        bird.foldAmt = bird.foldAmt === undefined ? targetFold : lerp(bird.foldAmt, targetFold, 0.22);
+        const fold = bird.foldAmt;
+        const flyW = 1.0 - fold;
+
+        // Subtle organic breathing ribcage expansion
+        const breath = Math.sin(cycle * 0.42 + (isFolded ? walkStride * 0.2 : 0)) * 0.5 + 0.5;
+        bird.chestPuff.scale.set(0.95 + breath * 0.045, 0.78 + breath * 0.06, 1.25 + breath * 0.03);
+
+        // Body core subtle bounce, crouch & shoulder sway
+        const walkSin = Math.sin(walkStride), walkCos = Math.cos(walkStride);
+        const isMovingOnGround = isFolded && Math.abs(Math.sin(walkStride * 0.5)) > 0.001 && shakeAmt < 0.1 && eatPhase <= 0;
+        bird.bodyCore.position.y = (shakeAmt > 0 ? Math.sin(cycle * 22) * 0.03 * shakeAmt : 0)
+          + (isFolded ? Math.abs(walkSin) * 0.045 : 0)
+          - strikePhase * 0.08;
+        bird.bodyCore.rotation.z = (shakeAmt * Math.sin(cycle * 16) * 0.22)
+          + (isFolded ? walkSin * 0.055 : 0);
+        bird.bodyCore.rotation.x = isFolded ? (eatPhase > 0 ? 0.24 : 0.03 * walkCos) : (strikePhase * 0.14);
+
+        // 3-JOINT ARTICULATED NECK, GAZE STABILIZATION & JAW
+        if (eatPhase > 0) {
+          const pk = Math.sin(eatPhase * 20), tear = Math.max(0, Math.sin(eatPhase * 10 - 1.0));
+          bird.neckBase.rotation.set(0.38 + pk * 0.22, Math.sin(eatPhase * 5) * 0.14, 0);
+          bird.neckMid.rotation.set(0.28 + pk * 0.28 - tear * 0.35, 0, 0);
+          bird.headDetails.rotation.set(0.35 + pk * 0.30 - tear * 0.25, Math.sin(eatPhase * 7) * 0.18, Math.sin(eatPhase * 10) * 0.12);
+          bird.lowerJaw.rotation.x = Math.max(0.06, (pk * 0.5 + 0.5) * 0.48);
+        } else if (isFolded) {
+          // Classic avian head-bob: brisk forward thrust + stabilized hold
+          const bob = Math.sin(walkStride * 2.0) * 0.12 + Math.sin(walkStride * 4.0) * 0.04;
+          const idleScan = isMovingOnGround ? 0 : Math.sin(cycle * 0.35) * 0.26 + Math.sin(cycle * 0.13) * 0.18;
+          bird.neckBase.rotation.set(-0.22 + bob * 0.45, idleScan * 0.35, 0);
+          bird.neckMid.rotation.set(-0.18 + bob * 0.55, idleScan * 0.45, -bird.bodyCore.rotation.z * 0.4);
+          bird.headDetails.rotation.set(0.36 - bob * 0.65 + (strikePhase * 0.35), idleScan * 0.65, -bird.bodyCore.rotation.z * 0.6);
+          bird.lowerJaw.rotation.x = Math.max(0, shakeAmt * 0.18 + strikePhase * 0.46);
         } else {
-          bird.headDetails.position.set(0, 0.11, 1.75); bird.headDetails.rotation.x = strikePhase * 0.35;
-          const rawSin = Math.sin(cycle), sCos = Math.cos(cycle), upFold = Math.max(0, -sCos);
-          [bird.leftWing, bird.rightWing].forEach(w => {
-            const s = w.side;
-            w.shoulder.rotation.set(sCos * 0.14 * flapAmt - strikePhase * 0.55, -s * ((sCos * 0.18 * flapAmt) - diveAmt * 0.85 + 0.06 * (1 - diveAmt) - strikePhase * 0.35), s * ((rawSin * 0.65 * flapAmt) + (0.11 + windRuffle * 0.03) * (1 - diveAmt) - diveAmt * 0.34 + strikePhase * 0.72));
-            w.wrist.rotation.set(0, -s * (diveAmt * 0.62 + upFold * 0.22 * flapAmt), s * ((-upFold * 0.68 * flapAmt) - (diveAmt * 0.65) + (Math.sin(cycle - 0.65) * 0.28 * flapAmt) - 0.08 * (1 - diveAmt) + strikePhase * 0.3));
-            for (let i = 0; i < w.primaries.length; i++) {
-              const p = w.primaries[i];
-              p.mesh.rotation.x = Math.max(0, (1 - diveAmt) * 0.22 * Math.pow(p.pt, 1.3) + (-sCos * 0.24 * flapAmt * p.pt) + strikePhase * 0.25) + Math.sin(cycle * 4.5 + i * 1.1) * 0.026 * (0.4 + Math.abs(windRuffle));
-              p.mesh.rotation.y = p.baseYaw * (1 - diveAmt * 0.72);
+          // Vestibulo-ocular reflex: keep raptor head eerie-steady while torso pitches & banks!
+          const jawOpen = Math.max(0, strikePhase * 0.58 + (diveAmt > 0.65 ? (diveAmt - 0.65) * 0.65 : 0));
+          bird.neckBase.rotation.set(
+            THREE.MathUtils.clamp(-pitchV * 0.18 - diveAmt * 0.12 + strikePhase * 0.14, -0.35, 0.35),
+            THREE.MathUtils.clamp(-rollV * 0.14, -0.32, 0.32),
+            0
+          );
+          bird.neckMid.rotation.set(
+            THREE.MathUtils.clamp(-pitchV * 0.16 + diveAmt * 0.08, -0.30, 0.30),
+            THREE.MathUtils.clamp(-rollV * 0.12, -0.28, 0.28),
+            THREE.MathUtils.clamp(rollV * 0.18, -0.45, 0.45)
+          );
+          bird.headDetails.rotation.set(
+            THREE.MathUtils.clamp(-pitchV * 0.12 + strikePhase * 0.22, -0.28, 0.35),
+            Math.sin(cycle * 0.28) * 0.04,
+            THREE.MathUtils.clamp(rollV * 0.32, -0.62, 0.62)
+          );
+          bird.lowerJaw.rotation.x = jawOpen;
+        }
+
+        // TRUE 4-JOINT WING KINEMATICS (Shoulder -> Elbow -> Wrist -> Slotted Primaries + Alula!)
+        const s0 = avianStroke(cycle);           // Shoulder leads
+        const s1 = avianStroke(cycle - 0.58);    // Elbow lags
+        const s2 = avianStroke(cycle - 1.18);    // Wrist lags further
+        const s3 = avianStroke(cycle - 1.68);    // Primary tips lag most (elastic whip!)
+        const alulaDeploy = Math.max(0, THREE.MathUtils.clamp(pitchV * 1.6 + strikePhase * 1.2 + (flapAmt > 0.2 ? s0.isUp * 0.55 : 0), 0, 1)) * flyW;
+
+        [bird.leftWing, bird.rightWing].forEach(w => {
+          const s = w.side;
+          // Banked turn differential: inside wing sweeps slightly back & lifts tip; outside extends!
+          const turnBias = s * rollV; // positive = outside wing, negative = inside wing
+          const turnSweep = Math.max(-0.18, Math.min(0.18, -turnBias * 0.16));
+          const aeroBend = THREE.MathUtils.clamp(0.12 + Math.abs(rollV) * 0.22 + (pitchV > 0 ? pitchV * 0.20 : 0) + (s0.isUp < 0.1 ? 0.10 * flapAmt : -0.05 * flapAmt), 0.04, 0.48);
+
+          // Anatomical Z-accordion fold: bring shoulder/elbow/wrist tightly together along the ribcage without distorting feathers!
+          w.elbow.position.set(s * lerp(0.96, 0.34, fold), lerp(0.015, -0.02, fold), lerp(0.06, -0.04, fold));
+          w.wrist.position.set(s * lerp(1.18, 0.32, fold), lerp(0.0, -0.01, fold), lerp(0.16, -0.02, fold));
+
+          // 1) SHOULDER (Protraction / Dihedral / Sweep)
+          const flyShX = (s0.vel * 0.22 * flapAmt) - diveAmt * 0.16 - strikePhase * 0.46;
+          const flyShY = -s * ((s0.vel * 0.14 * flapAmt) - diveAmt * 0.78 + 0.06 * (1 - diveAmt) + turnSweep - strikePhase * 0.28);
+          const flyShZ = s * ((s0.lift * 0.62 * flapAmt) + (0.10 + windRuffle * 0.025 + Math.max(0, turnBias * 0.04)) * (1 - diveAmt) - diveAmt * 0.24 + strikePhase * 0.64);
+          // Folded perched pose: Right-hand rule +s*Y sweeps humerus straight BACK flush against the flanks!
+          const fldShX = 0.06 + shakeAmt * Math.sin(cycle * 19) * 0.06;
+          const fldShY = s * 1.48;
+          const fldShZ = -s * 0.20 + shakeAmt * Math.sin(cycle * 21) * 0.10;
+          w.shoulder.rotation.set(lerp(flyShX, fldShX, fold), lerp(flyShY, fldShY, fold), lerp(flyShZ, fldShZ, fold));
+
+          // 2) ELBOW (Dynamic Forearm Tuck on Upstroke + Stoop Tuck + Perch Fold!)
+          const flyElX = s1.vel * 0.10 * flapAmt;
+          const flyElY = -s * ((s1.isUp * 0.26 * flapAmt) + diveAmt * 0.42 - strikePhase * 0.12);
+          const flyElZ = s * ((s1.lift * 0.34 * flapAmt) - (s1.isUp * 0.44 * flapAmt) - diveAmt * 0.36 + 0.05 * (1 - diveAmt) + strikePhase * 0.22);
+          const fldElX = 0.0;
+          const fldElY = s * 0.10;
+          const fldElZ = -s * 0.04;
+          w.elbow.rotation.set(lerp(flyElX, fldElX, fold), lerp(flyElY, fldElY, fold), lerp(flyElZ, fldElZ, fold));
+
+          // 3) WRIST (Sharp Carpometacarpal Folding & Whip Extension!)
+          const flyWrX = -s2.vel * 0.18 * flapAmt;
+          const flyWrY = -s * ((s2.isUp * 0.38 * flapAmt) + diveAmt * 0.56);
+          const flyWrZ = s * ((-s2.isUp * 0.62 * flapAmt) + (s2.lift * 0.28 * flapAmt) - diveAmt * 0.42 - 0.06 * (1 - diveAmt) + strikePhase * 0.18);
+          const fldWrX = 0.0;
+          const fldWrY = -s * 0.08;
+          const fldWrZ = -s * 0.02;
+          w.wrist.rotation.set(lerp(flyWrX, fldWrX, fold), lerp(flyWrY, fldWrY, fold), lerp(flyWrZ, fldWrZ, fold));
+
+          // 4) ALULA THUMB-FEATHER (Anti-stall deployment!)
+          w.alula.rotation.set(alulaDeploy * 0.42, -s * alulaDeploy * 0.36, s * alulaDeploy * 0.52);
+
+          // 5) SECONDARY FEATHER WAVE (align sleekly backward along torso when folded!)
+          for (let i = 0; i < w.secondaries.length; i++) {
+            const sec = w.secondaries[i];
+            sec.mesh.rotation.x = flyW * (0.04 + Math.sin(cycle * 3.8 + i * 0.7) * 0.018 * (0.4 + Math.abs(windRuffle)) - s1.vel * 0.08 * flapAmt);
+            sec.mesh.rotation.y = lerp(sec.baseYaw * (1.0 - diveAmt * 0.35), -s * 1.15, fold);
+            sec.mesh.scale.z = lerp(1.14 - sec.t * 0.10, 0.72, fold);
+          }
+
+          // 6) PRIMARY FEATHER SLOTTING & UPWARD TIP CURL (stack parallel over rump when folded!)
+          for (let i = 0; i < w.primaries.length; i++) {
+            const p = w.primaries[i];
+            const tipFlex = Math.pow(p.pt, 1.35);
+            const curlUp = flyW * Math.max(0, (1 - diveAmt) * aeroBend * tipFlex * 1.15 - s3.isUp * 0.36 * flapAmt * tipFlex + strikePhase * 0.24 * p.pt);
+            const flutter = Math.sin(cycle * 4.8 + i * 1.05) * 0.025 * (0.35 + Math.abs(windRuffle)) * flyW;
+            const slotTwist = flyW * s3.isUp * flapAmt * (p.isFinger ? 0.38 : 0.16);
+            p.mesh.rotation.x = curlUp + flutter;
+            p.mesh.rotation.z = s * slotTwist;
+            p.mesh.rotation.y = lerp(p.baseYaw * (1 - diveAmt * 0.68), -s * 1.48, fold);
+            p.mesh.scale.z = lerp(1.06 + Math.sin(p.pt * Math.PI) * 0.30 - Math.pow(p.pt, 2.2) * 0.24, 0.62, fold);
+          }
+        });
+
+        // 4-JOINT ARTICULATED LEGS & CURVED HOOKED TALONS (Hip -> Knee -> Ankle -> 4 Toes!)
+        const carryActive = (typeof state !== 'undefined' && state.carriedPrey && state.carriedPrey.transferT < 0.95);
+        const reach = Math.max(talonAmt, strikePhase);
+        bird.legPivot.visible = isFolded || reach > 0.05 || carryActive || fold > 0.25;
+        if (isFolded) {
+          bird.legPivot.rotation.x = -0.14 + strikePhase * 0.9;
+          bird.legs.forEach((leg, li) => {
+            const ph = walkStride + li * Math.PI;
+            const swing = Math.sin(ph);           // forward (+) vs back (-)
+            const lift  = Math.max(0, Math.cos(ph)); // lifted in swing phase!
+            if (eatPhase > 0) {
+              // Braced crouch holding prey down on the ground/branch!
+              leg.hip.rotation.x = -0.45;
+              leg.knee.rotation.x = 0.72;
+              leg.ankle.rotation.x = -0.35;
+              leg.foot.rotation.x = 0.08;
+              leg.toes.forEach(t => { t.pivot.rotation.x = t.isRear ? 0.38 : 0.48; });
+            } else {
+              leg.hip.rotation.x = -0.18 + swing * 0.42 - lift * 0.22;
+              leg.knee.rotation.x = 0.48 + lift * 0.52 - Math.max(0, -swing) * 0.22;
+              leg.ankle.rotation.x = -0.34 - lift * 0.38 + Math.max(0, -swing) * 0.16;
+              leg.foot.rotation.x = 0.04 + lift * 0.24 - swing * 0.12;
+              // Toes curl slightly during lift-off, splay flat to plant!
+              const toeCurl = lift * 0.42;
+              leg.toes.forEach(t => { t.pivot.rotation.x = t.isRear ? -toeCurl * 0.6 : toeCurl; });
             }
           });
-          const reach = Math.max(talonAmt, strikePhase);
-          bird.legPivot.visible = reach > 0.06 || (state.carriedPrey && state.carriedPrey.transferT < 0.95);
-          bird.legPivot.rotation.x = reach * 1.15 + strikePhase * 0.55;
+        } else {
+          // Flight: tucked sleekly under rump, OR swinging forward with hooked talons splayed wide for attack!
+          bird.legPivot.rotation.x = lerp(1.18, -0.35, reach) + strikePhase * 0.48;
+          bird.legs.forEach(leg => {
+            leg.hip.rotation.x = lerp(0.55, -0.42, reach) - strikePhase * 0.22;
+            leg.knee.rotation.x = lerp(0.95, 0.24, reach);
+            leg.ankle.rotation.x = lerp(-1.12, -0.16, reach);
+            leg.foot.rotation.x = lerp(0.42, 0.18, reach);
+            // Open claws wide right before impact, curl closed when tucked or gripping prey!
+            const splay = (strikePhase > 0.05 || (reach > 0.4 && !carryActive)) ? -0.36 : 0.52;
+            leg.toes.forEach(t => { t.pivot.rotation.x = t.isRear ? splay * 0.85 : splay; });
+          });
         }
-        bird.tailPivot.rotation.x = pitchV * 0.34 - (isFolded ? 0.10 : 0) + strikePhase * 0.48;
-        bird.tailPivot.rotation.z = isFolded ? 0 : rollV * 0.34;
-        const fan = isFolded ? (0.04 + shakeAmt * 0.25) : Math.min(1.15, tailFan + strikePhase * 0.65);
-        for (let i = 0; i < bird.tailFeathers.length; i++) bird.tailFeathers[i].mesh.rotation.y = -bird.tailFeathers[i].idx * (0.028 + fan * 0.085);
+
+        // LAYERED ARTICULATED TAIL (Asymmetric Rudder Steering + Air-Brake Flare!)
+        bird.tailPivot.rotation.x = pitchV * 0.36 - (isFolded ? (0.14 + Math.abs(walkSin) * 0.06) : 0) + strikePhase * 0.52 + (diveAmt * -0.18);
+        bird.tailPivot.rotation.z = isFolded ? -walkSin * 0.08 : (rollV * 0.40);
+        const fan = isFolded ? (0.05 + shakeAmt * 0.32) : Math.min(1.22, tailFan + strikePhase * 0.68 - diveAmt * 0.28);
+        for (let i = 0; i < bird.tailFeathers.length; i++) {
+          const tf = bird.tailFeathers[i];
+          // Outer feathers fan slightly more on the outside of a turn (real avian rudder!)
+          const asym = isFolded ? 0 : (Math.sign(tf.idx) === Math.sign(rollV) ? Math.abs(rollV) * 0.05 : -Math.abs(rollV) * 0.02);
+          tf.mesh.rotation.y = -tf.idx * (0.026 + Math.max(0, fan) * 0.088 + asym);
+          tf.mesh.rotation.x = -Math.abs(tf.idx) * 0.008;
+        }
       }
 
       const cNightFog = new THREE.Color(0x0c1a30), cGoldFog = new THREE.Color(0xc47e54), cDayFog = new THREE.Color(0x668cb2), cStormFog = new THREE.Color(0x3a4757), cWaterFog = new THREE.Color(0x0d3b47);
@@ -1770,7 +2738,7 @@
             const spd = (holdingShift ? 16.5 : 9.0) * moveIn; state.speed = Math.abs(spd);
             state.pos.x += Math.sin(state.yaw) * spd * dt; state.pos.z += Math.cos(state.yaw) * spd * dt; resolveSolidCollisions(state.pos, 0.85);
             if (Math.abs(moveIn) > 0.05) state.walkCycle += dt * (holdingShift ? 15 : 10);
-            state.pos.y = getExactGroundHeight(state.pos.x, state.pos.z) + 0.88 + Math.abs(Math.sin(state.walkCycle)) * (holdingShift ? 0.4 : 0.07) * Math.abs(moveIn);
+            state.pos.y = getExactGroundHeight(state.pos.x, state.pos.z) + 0.98 + Math.abs(Math.sin(state.walkCycle)) * (holdingShift ? 0.4 : 0.07) * Math.abs(moveIn);
             playerBird.root.position.copy(state.pos); playerBird.root.quaternion.setFromEuler(new THREE.Euler(holdingStrike ? 0.38 : 0.20, state.yaw, Math.sin(state.walkCycle) * 0.05 * Math.abs(moveIn), 'YXZ'));
             animateEagle(playerBird, elapsed * 3, 0, 0, true, 1, 0.05, 0, 0, 0, state.walkCycle, (holdingShift && state.wetTimer > 0) ? 1 : 0, strikeAmt, state.eatTimer > 0 ? elapsed : 0);
           }
@@ -1939,6 +2907,8 @@
 
       function executeTalonStrikeHit(target) {
         state.strikeAnimTimer = 0.42; state.strikeCooldown = 0.58; target.hp -= 1; playSfx('slash');
+        const hitPos = target.kind === 'hunter' ? target.pos : target.mesh.position;
+        spawnImpactBurst(hitPos, target.kind === 'hunter' ? 0xe8d5b8 : (target.kind === 'hawk' ? 0x6b2016 : 0xf2dfc0), target.hp <= 0 ? 18 : 10);
         if (state.mode === 'fly') { state.pitch = Math.max(0.28, state.pitch + 0.42); state.speed = Math.max(46, state.speed * 0.88); }
         if (target.hp > 0) {
           if (target.kind === 'hunter') target.staggerTimer = 2.2;
@@ -1950,6 +2920,25 @@
           else if (target.kind === 'hunter') { target.respawnTimer = 35; target.sLine.material.opacity = 0; state.huntersDefeated++; state.stamina = Math.min(100, state.stamina + 30); notify(`Defeated ${target.label}!`, '#34d399'); }
           else if (target.kind === 'hawk') { target.respawnTimer = 40; state.stamina = 100; notify('Downed Rival Apex Hawk!', '#34d399'); }
           if (state.lockedTarget === target) state.lockedTarget = null;
+        }
+      }
+
+      // Swirling 3D Feather / Impact Burst VFX pool
+      const impactFeathers = [];
+      const impactFeatherGeo = new THREE.PlaneGeometry(0.45, 0.20);
+      function spawnImpactBurst(pos, colHex, count = 12) {
+        const mat = new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.72, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+        for (let i = 0; i < count; i++) {
+          const m = new THREE.Mesh(impactFeatherGeo, mat);
+          m.position.copy(pos);
+          m.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
+          scene.add(m);
+          impactFeathers.push({
+            mesh: m,
+            vel: new THREE.Vector3((Math.random() - 0.5) * 18, 4 + Math.random() * 12, (Math.random() - 0.5) * 18),
+            rot: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8),
+            life: 1.6 + Math.random() * 1.1, maxLife: 2.7
+          });
         }
       }
 
@@ -1990,8 +2979,17 @@
             for (let b = 0; b < fl.birds.length; b++) {
               const bd = fl.birds[b], target = fl.center.clone().add(bd.off.clone().applyQuaternion(rotQ));
               if (!fl.isGeese) target.y += Math.sin(elapsed * 2.5 + bd.ph) * 4.5;
-              bd.mesh.position.lerp(target, 4 * dt); bd.mesh.rotation.y = fl.angle + 1.57;
-              const f = Math.sin(elapsed * (fl.isGeese ? 9 : 16) + bd.ph) * 0.55; bd.wL.rotation.z = -f; bd.wR.rotation.z = f;
+              bd.mesh.position.lerp(target, 4 * dt);
+              bd.mesh.rotation.y = fl.angle + 1.57;
+              bd.mesh.rotation.z = fl.isGeese ? 0.16 : Math.sin(elapsed * 2.2 + bd.ph) * 0.28;
+              // Real migrating geese alternate wingbeat bursts and graceful soaring glides!
+              const flapBurst = fl.isGeese ? smooth01(Math.sin(elapsed * 0.9 + bd.ph * 0.4) * 2.2 + 0.5) : 1.0;
+              const cyc = elapsed * (fl.isGeese ? 8.2 : 14.5) + bd.ph;
+              const s0 = avianStroke(cyc), s1 = avianStroke(cyc - 0.85);
+              const lZ = (s0.lift * 0.68 * flapBurst) + 0.08 * (1 - flapBurst);
+              const wrZ = (-s1.isUp * 0.62 * flapBurst) + (s1.lift * 0.24 * flapBurst);
+              bd.wL.sh.rotation.z = -lZ; bd.wR.sh.rotation.z = lZ;
+              bd.wL.wr.rotation.z = -wrZ; bd.wR.wr.rotation.z = wrZ;
             }
           }
           for (let r = 0; r < ch.skyRings.length; r++) {
@@ -2017,14 +3015,25 @@
             if (!p.alive) { p.timer -= dt; if (p.timer <= 0) { p.alive = true; p.hp = p.maxHp; p.mesh.visible = true; } continue; }
             if (!state.carriedPrey) considerLock(p, p.mesh.position);
             const dist = p.mesh.position.distanceTo(state.pos);
-            if (dist < 44 && !holdingStrike) p.heading = Math.atan2(p.mesh.position.x - state.pos.x, p.mesh.position.z - state.pos.z);
+            const isFleeing = dist < 44 && !holdingStrike;
+            if (isFleeing) p.heading = Math.atan2(p.mesh.position.x - state.pos.x, p.mesh.position.z - state.pos.z);
             else if (Math.random() < 0.02) p.heading += (Math.random() - 0.5) * 1.2;
-            const mv = (holdingStrike && state.lockedTarget === p ? p.speed * 0.35 : (dist < 44 ? p.speed * 1.1 : p.speed * 0.48)) * dt;
+            const spdMult = (holdingStrike && state.lockedTarget === p ? 0.35 : (isFleeing ? 1.15 : 0.52));
+            const mv = p.speed * spdMult * dt;
             const nx = p.mesh.position.x + Math.sin(p.heading) * mv, nz = p.mesh.position.z + Math.cos(p.heading) * mv, nh = getExactGroundHeight(nx, nz);
-            if (p.type === 'dove') { const fl = Math.sin(elapsed * 16 + i) * 0.55; p.mesh.userData.wL.rotation.z = -fl; p.mesh.userData.wR.rotation.z = fl; p.mesh.position.set(nx, Math.max(Math.max(WATER_LEVEL, nh) + 16, p.cruiseAlt + Math.sin(elapsed * 1.5 + i) * 6), nz); }
-            else if (p.type === 'trout') { if (nh < WATER_LEVEL - 0.6) p.mesh.position.set(nx, Math.max(nh + 0.4, WATER_LEVEL - 0.65), nz); else p.heading += 2.5; }
-            else { if (nh > WATER_LEVEL + 0.3) p.mesh.position.set(nx, nh, nz); else p.heading += 2.5; }
+            if (p.type === 'dove') {
+              p.mesh.position.set(nx, Math.max(Math.max(WATER_LEVEL, nh) + 16, p.cruiseAlt + Math.sin(elapsed * 1.5 + i) * 6), nz);
+            } else if (p.type === 'trout') {
+              if (nh < WATER_LEVEL - 0.6) {
+                const breach = Math.max(0, Math.sin(elapsed * 0.55 + i * 2.3) - 0.86) * 14.0;
+                p.mesh.position.set(nx, Math.max(nh + 0.4, WATER_LEVEL - 0.65 + breach), nz);
+                p.mesh.rotation.x = breach > 0.1 ? -Math.cos(elapsed * 0.55 + i * 2.3) * 0.45 : 0;
+              } else p.heading += 2.5;
+            } else {
+              if (nh > WATER_LEVEL + 0.3) p.mesh.position.set(nx, nh, nz); else p.heading += 2.5;
+            }
             p.mesh.rotation.y = p.heading;
+            animatePrey(p, dt, elapsed, spdMult, isFleeing);
             if (holdingStrike && state.strikeCooldown <= 0 && state.mode !== 'nest' && dist < 15.5) {
               if (state.carriedPrey) { state.strikeCooldown = 0.6; notify('Beak Full! Land [F] & Press [E] to Eat!', '#fbbf24'); }
               else executeTalonStrikeHit(p);
@@ -2035,25 +3044,32 @@
             if (!h.alive) { h.respawnTimer -= dt; if (h.respawnTimer <= 0) { h.alive = true; h.hp = h.maxHp; h.mesh.visible = true; } continue; }
             considerLock(h, h.pos);
             const dist = h.pos.distanceTo(state.pos);
-            if (h.staggerTimer > 0) { h.staggerTimer -= dt; h.aim = 0; h.sLine.material.opacity = 0; h.mesh.rotation.z = Math.sin(h.staggerTimer * 18) * 0.35; }
-            else {
-              h.mesh.rotation.z = 0;
+            let isAiming = false, targetElev = 0;
+            if (h.staggerTimer > 0) {
+              h.staggerTimer -= dt; h.aim = 0; h.sLine.material.opacity = 0;
+            } else {
               if (state.mode !== 'nest' && dist < 275 && state.pos.y > h.mesh.position.y - 4) {
                 h.mesh.lookAt(state.pos.x, h.mesh.position.y, state.pos.z);
+                const dxH = state.pos.x - h.pos.x, dzH = state.pos.z - h.pos.z;
+                targetElev = Math.atan2(state.pos.y - h.pos.y, Math.max(0.5, Math.hypot(dxH, dzH)));
                 const occ = getExactGroundHeight((h.pos.x + state.pos.x) * 0.5, (h.pos.z + state.pos.z) * 0.5) > (h.pos.y + state.pos.y) * 0.5;
                 if (!occ) {
+                  isAiming = true;
                   h.aim = Math.max(0, h.aim + (state.rollEvadeTimer > 0 ? -1.1 : 0.60) * dt);
                   state.hunterLockDanger = Math.max(state.hunterLockDanger, h.aim);
                   const arr = h.sLine.geometry.attributes.position; arr.setXYZ(0, h.pos.x, h.pos.y, h.pos.z); arr.setXYZ(1, state.pos.x, state.pos.y, state.pos.z);
                   arr.needsUpdate = true; h.sLine.material.opacity = 0.15 + h.aim * 0.65;
                   if (h.aim >= 1.0) {
-                    h.aim = 0.18; const b = new THREE.Mesh(bulletG, bulletM); b.position.copy(h.pos); scene.add(b);
+                    h.aim = 0.18;
+                    if (h.rig) { h.rig.flashT = 0.12; h.rig.recoil = 1.0; }
+                    const b = new THREE.Mesh(bulletG, bulletM); b.position.copy(h.pos); scene.add(b);
                     bullets.push({ mesh: b, vel: state.pos.clone().addScaledVector(fwd, 9).sub(h.pos).normalize().multiplyScalar(210), life: 2.2 });
                     notify('Hunter Fired! Roll [Q/Z] or Dive-Strike Back!', '#fda4af');
                   }
                 } else { h.aim = Math.max(0, h.aim - dt); h.sLine.material.opacity = 0; }
               } else { h.aim = Math.max(0, h.aim - dt); h.sLine.material.opacity = 0; }
             }
+            animateHunter(h, dt, elapsed, isAiming, h.staggerTimer > 0, targetElev);
             if (holdingStrike && state.strikeCooldown <= 0 && dist < 15.5) executeTalonStrikeHit(h);
           }
         }
@@ -2067,16 +3083,35 @@
           considerLock(e, pos);
           if (state.mode === 'fly' && dist < 245 && e.cooldown <= 0) { e.chasing = true; tgt.copy(state.pos); }
           else { e.chasing = false; const a = elapsed * 0.25 + e.phase; tgt.set(state.pos.x + Math.cos(a) * 250, Math.max(WATER_LEVEL + 80, state.pos.y + 40), state.pos.z + Math.sin(a) * 250); }
+          const prevVelX = e.vel.x, prevVelZ = e.vel.z;
           e.vel.lerp(tgt.sub(pos).normalize(), (e.chasing ? 2.5 : 1.0) * dt).normalize();
+          const turnCross = (prevVelX * e.vel.z - prevVelZ * e.vel.x) / Math.max(0.001, dt);
+          const bankAng = THREE.MathUtils.clamp(turnCross * 0.42, -0.85, 0.85);
           pos.addScaledVector(e.vel, (e.chasing ? 60 : 38) * dt);
           const minH = Math.max(WATER_LEVEL, getExactGroundHeight(pos.x, pos.z)) + 10; if (pos.y < minH) pos.y = minH;
           e.bird.root.lookAt(pos.clone().add(e.vel));
-          animateEagle(e.bird, elapsed * (e.chasing ? 12 : 6) + e.phase, e.chasing ? 0.85 : 0.16, 0, false, 0, 0.25, e.vel.y, 0, 0.3);
+          e.bird.root.rotateZ(bankAng);
+          const hawkDive = e.chasing && e.vel.y < -0.25 ? THREE.MathUtils.clamp(-e.vel.y * 1.4, 0, 0.92) : 0;
+          animateEagle(e.bird, elapsed * (e.chasing ? 11.5 : 5.6) + e.phase, e.chasing ? (1 - hawkDive * 0.8) * 0.9 : 0.22, hawkDive, false, e.chasing && dist < 35 ? 1 : 0, e.chasing ? 0.55 : 0.30, e.vel.y, bankAng, 0.32);
           if (holdingStrike && state.strikeCooldown <= 0 && dist < 15.5) executeTalonStrikeHit(e);
           else if (e.chasing && dist < 5.8 && e.cooldown <= 0) {
             if (state.rollEvadeTimer > 0) { e.cooldown = 7; notify('Barrel-Rolled Rival Hawk!', '#fde68a'); }
             else { state.health -= 22; e.cooldown = 4.5; notify('Struck by Rival Hawk!', '#fda4af'); }
           }
+        }
+
+        // Update swirling impact feathers
+        for (let i = impactFeathers.length - 1; i >= 0; i--) {
+          const f = impactFeathers[i];
+          f.life -= dt;
+          if (f.life <= 0) { scene.remove(f.mesh); impactFeathers.splice(i, 1); continue; }
+          f.vel.y -= 5.2 * dt;
+          f.vel.multiplyScalar(1 - 1.8 * dt);
+          f.mesh.position.addScaledVector(f.vel, dt);
+          f.mesh.position.x += Math.sin(elapsed * 4 + i) * 0.08;
+          f.mesh.rotation.x += f.rot.x * dt;
+          f.mesh.rotation.y += f.rot.y * dt;
+          f.mesh.material.opacity = Math.min(1, f.life * 0.9);
         }
 
         document.getElementById('lockWarningEdge').style.opacity = String((state.hunterLockDanger * 0.9).toFixed(2));
@@ -2173,7 +3208,27 @@
         const dt = Math.min(clock.getDelta(), 0.05), elapsed = clock.getElapsedTime();
         updateAtmosphere(dt, elapsed);
         if (state.running) { updatePlayer(dt, elapsed); updateEcosystem(dt, elapsed); updateHUD(); }
-        else { const a = elapsed * 0.08; camera.position.set(Math.cos(a) * 165, 95, Math.sin(a) * 165); camera.up.set(0, 1, 0); camera.lookAt(0, 32, 0); skyDome.position.copy(camera.position); }
+        else {
+          // Showcase the live articulated Golden Eagle soaring gracefully through the sunlit sky-arch & islands!
+          const a = elapsed * 0.18;
+          const bx = Math.sin(a) * 58, bz = 32 + Math.cos(a) * 34;
+          const groundB = Math.max(WATER_LEVEL, getExactGroundHeight(bx, bz));
+          const by = groundB + 58 + Math.sin(elapsed * 0.55) * 6;
+          const nx = Math.sin(a + 0.05) * 58, nz = 32 + Math.cos(a + 0.05) * 34;
+          const ny = groundB + 58 + Math.sin((elapsed + 0.25) * 0.55) * 6;
+          playerBird.root.position.set(bx, by, bz);
+          playerBird.root.lookAt(nx, ny, nz);
+          const bank = -0.34;
+          playerBird.root.rotateZ(bank);
+          // Alternate majestic soaring glides with powerful multi-joint wingbeats!
+          const demoFlap = smooth01(Math.sin(elapsed * 0.65) * 2.2 + 0.35);
+          animateEagle(playerBird, elapsed * 5.8, demoFlap * 0.85, 0, false, 0, 0.38, Math.cos(elapsed * 0.55) * 0.15, bank, 0.35);
+          const camOffA = elapsed * 0.28;
+          camera.position.set(bx + Math.sin(camOffA) * 10.5, by + 2.4 + Math.sin(elapsed * 0.4) * 1.2, bz - Math.cos(camOffA) * 10.5);
+          camera.up.set(0, 1, 0);
+          camera.lookAt(bx, by + 0.2, bz);
+          skyDome.position.copy(camera.position);
+        }
         renderer.render(scene, camera);
       }
       animate();
