@@ -25,7 +25,7 @@
     #cloudMist { z-index: 4; background: radial-gradient(circle, rgba(255,255,255,0.24) 0%, rgba(235,245,255,0.68) 100%); transition: opacity 0.12s linear; }
     #lockWarningEdge { z-index: 7; box-shadow: inset 0 0 85px rgba(239,68,68,0.8); }
     #speedVignette { z-index: 4; box-shadow: inset 0 0 120px rgba(125,211,252,0.46); transition: opacity 0.1s linear; }
-    #sunGlare { z-index: 3; background: radial-gradient(circle at 50% 45%, rgba(255,236,180,0.42) 0%, rgba(255,158,68,0.16) 30%, transparent 66%); transition: opacity 0.12s linear; }
+    #sunGlare { z-index: 3; background: radial-gradient(circle at 50% 45%, rgba(255,232,175,0.22) 0%, rgba(255,168,92,0.08) 28%, transparent 60%); transition: opacity 0.16s linear; }
 
     #preyLockBox {
       position: fixed; width: 34px; height: 34px; border: 2px solid #fbbf24; border-radius: 6px;
@@ -367,7 +367,7 @@
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.14;
+      renderer.toneMappingExposure = 0.98;
       renderer.outputEncoding = THREE.sRGBEncoding;
       document.body.appendChild(renderer.domElement);
 
@@ -452,10 +452,10 @@
       const skyDome = new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 24), skyMat);
       scene.add(skyDome);
 
-      const hemiLight = new THREE.HemisphereLight(0x98c4fa, 0x1b2615, 0.36);
+      const hemiLight = new THREE.HemisphereLight(0xaad0fa, 0x3b4830, 0.72);
       scene.add(hemiLight);
 
-      const dirLight = new THREE.DirectionalLight(0xffd494, 1.92);
+      const dirLight = new THREE.DirectionalLight(0xffe1b8, 1.32);
       dirLight.castShadow = true;
       dirLight.shadow.mapSize.width = 2048; dirLight.shadow.mapSize.height = 2048;
       dirLight.shadow.camera.near = 10; dirLight.shadow.camera.far = 980; dirLight.shadow.bias = -0.0004;
@@ -520,35 +520,34 @@
              vec3 wn = normalize(awWNorm);
              float upness = clamp(wn.y, 0.0, 1.0);
 
-             // Real-time moving cloud shadows projected across valleys, peaks & forests!
+             // Gentle moving cloud shadows projected across valleys, peaks & forests (no harsh crushed black!)
              vec2 cUV = awWPos.xz * 0.0034 + vec2(uTime * 0.038, uTime * 0.018);
              float cN = awN2(cUV) * 0.65 + awN2(cUV * 2.2) * 0.35;
-             float cloudShad = mix(1.0, 0.42, smoothstep(1.0 - uCloudCover - 0.06, 1.0 - uCloudCover + 0.24, cN));
+             float cloudShad = mix(1.0, 0.72, smoothstep(1.0 - uCloudCover - 0.06, 1.0 - uCloudCover + 0.24, cN));
 
              float mFine = awN2(awWPos.xz * 2.4 + vec2(awWPos.y * 0.9));
              float mMed  = awN2(awWPos.xz * 0.35 + vec2(awWPos.y * 0.18));
              float strata = sin(awWPos.y * 1.15 + mMed * 5.2) * 0.5 + 0.5;
 
              ${isRock ? `
-               diffuseColor.rgb *= (0.68 + strata * 0.42 + (mFine - 0.5) * 0.26);
+               diffuseColor.rgb *= (0.76 + strata * 0.28 + (mFine - 0.5) * 0.18);
                float topSnow = smoothstep(uSnowLine - 55.0, uSnowLine - 12.0, awWPos.y) * smoothstep(0.55, 0.85, upness);
                float topMoss = smoothstep(125.0, 62.0, awWPos.y) * smoothstep(0.58, 0.88, upness) * smoothstep(0.35, 0.72, mMed);
-               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.44, 0.14), topMoss * 0.82);
-               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.97, 1.0), topSnow * 0.92);
-               diffuseColor.rgb *= (0.48 + 0.52 * smoothstep(-0.3, 0.55, wn.y));
+               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.44, 0.18), topMoss * 0.76);
+               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.96), topSnow * 0.86);
+               diffuseColor.rgb *= (0.64 + 0.36 * smoothstep(-0.3, 0.55, wn.y));
              ` : ''}
 
              ${isTerrain ? `
                float rockZ = clamp(smoothstep(0.16, 0.40, 1.0 - upness) + smoothstep(125.0, 170.0, awWPos.y) * 0.85, 0.0, 1.0);
-               float micro = mix(0.84 + mFine * 0.26 + (mMed - 0.5) * 0.16, 0.62 + strata * 0.48 + (mFine - 0.5) * 0.26, rockZ);
+               float micro = mix(0.88 + mFine * 0.18 + (mMed - 0.5) * 0.12, 0.72 + strata * 0.32 + (mFine - 0.5) * 0.18, rockZ);
                diffuseColor.rgb *= micro;
                float dynSnow = smoothstep(uSnowLine, uSnowLine + 24.0, awWPos.y) * smoothstep(0.35, 0.72, upness);
-               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.97, 1.0), dynSnow * 0.85);
+               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.96), dynSnow * 0.82);
              ` : ''}
 
-             float sDot = max(dot(wn, normalize(uSunDir)), 0.0);
-             diffuseColor.rgb *= mix(vec3(0.65, 0.78, 1.10), vec3(1.20, 1.04, 0.86), sDot) * cloudShad;
-             diffuseColor.rgb *= (1.0 - uWetness * 0.24);`
+             diffuseColor.rgb *= cloudShad;
+             diffuseColor.rgb *= (1.0 - uWetness * 0.20);`
           ).replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
@@ -577,9 +576,9 @@
              float sunAlign = max(dot(-Vdir, Sdir), 0.0);
              float sunUp = clamp(Sdir.y + 0.25, 0.0, 1.0);
 
-             gl_FragColor.rgb += uSunCol * rim * (0.18 + 0.46 * pow(sunAlign, 2.2)) * sunUp;
+             gl_FragColor.rgb += uSunCol * rim * (0.06 + 0.22 * pow(sunAlign, 2.8)) * sunUp;
              ${isFoliage ? `
-               gl_FragColor.rgb += vec3(0.38, 0.55, 0.14) * pow(sunAlign, 2.6) * 0.48 * sunUp;
+               gl_FragColor.rgb += vec3(0.34, 0.48, 0.14) * pow(sunAlign, 3.0) * 0.24 * sunUp;
              ` : ''}
 
              float camD = length(cameraPosition - awWPos);
@@ -796,15 +795,15 @@
             float upSide = N.y * 0.5 + 0.5;
             float silver = pow(max(dot(-V, S), 0.0), 3.6) * pow(1.0 - abs(dot(N, V)), 1.4);
             float sss = pow(max(dot(V, -S), 0.0), 2.2) * (1.0 - upSide) * 0.35;
-            vec3 litCol  = mix(vec3(0.20, 0.26, 0.38), mix(vec3(1.0, 0.98, 0.95), uSunCol, 0.42), dayF);
-            vec3 shadCol = mix(vec3(0.06, 0.09, 0.17), mix(vec3(0.36, 0.48, 0.70), vec3(0.15, 0.18, 0.24), uStormDark), dayF);
-            vec3 col = mix(shadCol, litCol, clamp(wrapLit * 0.65 + upSide * 0.45, 0.0, 1.0));
-            col += uSunCol * (silver * 1.38 + sss) * dayF + vec3(0.75, 0.88, 1.0) * uLightning * 0.95;
+            vec3 litCol  = mix(vec3(0.24, 0.30, 0.42), mix(vec3(0.98, 0.97, 0.95), uSunCol, 0.28), dayF);
+            vec3 shadCol = mix(vec3(0.10, 0.14, 0.22), mix(uFogCol * 0.92, vec3(0.24, 0.28, 0.36), uStormDark), dayF);
+            vec3 col = mix(shadCol, litCol, clamp(wrapLit * 0.58 + upSide * 0.52, 0.0, 1.0));
+            col += uSunCol * (silver * 0.65 + sss * 0.55) * dayF + vec3(0.75, 0.88, 1.0) * uLightning * 0.85;
             float dist = length(cameraPosition - vWPos);
-            col = mix(col, uFogCol, clamp(1.0 - exp(-uFogDens*uFogDens*dist*dist*0.54), 0.0, 0.9));
-            float edgeSoft = smoothstep(0.08, 0.68, abs(dot(N, V)));
-            float nearFade = smoothstep(5.0, 26.0, dist);
-            gl_FragColor = vec4(col, edgeSoft * nearFade * 0.90);
+            col = mix(col, uFogCol, clamp(1.0 - exp(-uFogDens*uFogDens*dist*dist*0.62), 0.0, 0.92));
+            float edgeSoft = pow(smoothstep(0.14, 0.78, abs(dot(N, V))), 1.35);
+            float nearFade = smoothstep(8.0, 32.0, dist);
+            gl_FragColor = vec4(col, edgeSoft * nearFade * 0.84);
           }
         `
       });
@@ -865,9 +864,9 @@
       const sunbeams = [];
       const sunbeamMat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-        uniforms: { uOpacity: { value: 0.16 } },
-        vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        fragmentShader: `uniform float uOpacity; varying vec2 vUv; void main(){ gl_FragColor = vec4(1.0, 0.86, 0.54, smoothstep(0.0,0.35,vUv.y)*smoothstep(1.0,0.65,vUv.y)*sin(vUv.x*3.14159)*uOpacity); }`
+        uniforms: { uOpacity: { value: 0.045 } },
+        vertexShader: `varying vec2 vUv; varying vec3 vWPos, vWNorm; void main(){ vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vWNorm = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+        fragmentShader: `uniform float uOpacity; varying vec2 vUv; varying vec3 vWPos, vWNorm; void main(){ vec3 V = normalize(cameraPosition - vWPos); float edge = pow(abs(dot(normalize(vWNorm), V)), 2.2); float vFade = smoothstep(0.0, 0.42, vUv.y) * smoothstep(1.0, 0.58, vUv.y); float dFade = smoothstep(38.0, 120.0, length(cameraPosition - vWPos)); gl_FragColor = vec4(1.0, 0.88, 0.62, edge * vFade * dFade * uOpacity); }`
       });
       const beamGeo = new THREE.CylinderGeometry(18, 58, 380, 10, 1, true);
       for (let i = 0; i < 6; i++) { const bm = new THREE.Mesh(beamGeo, sunbeamMat); scene.add(bm); sunbeams.push({ mesh: bm, ox: (i - 2.5) * 145, oz: ((i % 3) - 1) * 165 }); }
@@ -928,22 +927,25 @@
       const priFeatherG = makeCamberedFeather(0.40, 1.72, 0.045, 0.08), secFeatherG = makeCamberedFeather(0.44, 1.44, 0.038, 0.03);
       const covFeatherG = makeCamberedFeather(0.42, 0.85, 0.030, 0.02), tailFeatherG = makeCamberedFeather(0.38, 1.62, 0.022, 0.0);
 
-      // Helper: build 3-joint articulated quadruped leg (hip/shoulder -> knee/elbow -> ankle/paw)
+      // Helper: build smooth 3-joint articulated quadruped leg with rounded haunch, knee & paw caps!
       function makeQuadLeg(mat, upperLen, lowerLen, pawLen, radius, isHind) {
         const hip = new THREE.Group();
-        const uGeo = new THREE.CylinderGeometry(radius * (isHind ? 1.45 : 1.1), radius * 0.85, upperLen, 8);
+        const haunch = new THREE.Mesh(new THREE.SphereGeometry(radius * (isHind ? 1.55 : 1.18), 10, 8), mat);
+        haunch.scale.set(0.88, 1.08, 1.16); haunch.castShadow = true; hip.add(haunch);
+        const uGeo = new THREE.CylinderGeometry(radius * (isHind ? 1.38 : 1.05), radius * 0.82, upperLen, 10);
         uGeo.translate(0, -upperLen * 0.5, 0);
         const uMesh = new THREE.Mesh(uGeo, mat); uMesh.castShadow = true; hip.add(uMesh);
 
         const knee = new THREE.Group(); knee.position.set(0, -upperLen, 0);
-        const lGeo = new THREE.CylinderGeometry(radius * 0.78, radius * 0.58, lowerLen, 7);
+        knee.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 0.82, 8, 7), mat));
+        const lGeo = new THREE.CylinderGeometry(radius * 0.76, radius * 0.56, lowerLen, 9);
         lGeo.translate(0, -lowerLen * 0.5, 0);
         const lMesh = new THREE.Mesh(lGeo, mat); lMesh.castShadow = true; knee.add(lMesh);
 
         const ankle = new THREE.Group(); ankle.position.set(0, -lowerLen, 0);
-        const pGeo = new THREE.SphereGeometry(radius * 0.9, 7, 6);
-        pGeo.scale(0.9, 0.55, pawLen / (radius * 1.4));
-        pGeo.translate(0, -radius * 0.2, pawLen * 0.36);
+        const pGeo = new THREE.SphereGeometry(radius * 0.92, 9, 7);
+        pGeo.scale(0.92, 0.56, pawLen / (radius * 1.35));
+        pGeo.translate(0, -radius * 0.18, pawLen * 0.34);
         ankle.add(new THREE.Mesh(pGeo, mat));
 
         knee.add(ankle); hip.add(knee);
@@ -1056,10 +1058,13 @@
           addEyes(head, 0.13, 0.05, 0.09, 0.036);
           const ears = [];
           [-0.08, 0.08].forEach((ex, ei) => {
-            const ep = new THREE.Group(); ep.position.set(ex, 0.20, 0.02);
-            const em = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.46, 7), preyMats.hare);
-            em.scale.set(0.62, 1.0, 1.15); em.position.y = 0.22; ep.rotation.z = ei === 0 ? 0.16 : -0.16;
-            ep.add(em); head.add(ep); ears.push(ep);
+            const ep = new THREE.Group(); ep.position.set(ex, 0.19, 0.01);
+            const em = new THREE.Mesh(new THREE.SphereGeometry(0.068, 9, 8), preyMats.hare);
+            em.scale.set(0.72, 3.6, 0.92); em.position.y = 0.21;
+            const innerEar = new THREE.Mesh(new THREE.SphereGeometry(0.044, 7, 6), preyMats.nosePink);
+            innerEar.scale.set(0.55, 2.8, 0.45); innerEar.position.set(0, 0.20, 0.032);
+            ep.rotation.z = ei === 0 ? 0.16 : -0.16;
+            ep.add(em, innerEar); head.add(ep); ears.push(ep);
           });
           neck.add(head, nose); chest.add(neck);
 
@@ -1096,13 +1101,13 @@
           });
           neck.add(head); chest.add(neck);
 
-          // 3-SEGMENT BUSHY SQUIRREL TAIL (wave lag!)
-          const tail1 = new THREE.Group(); tail1.position.set(0, 0.08, -0.24);
-          const t1m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 7), preyMats.squirrel); t1m.scale.set(0.88, 1.4, 0.88); t1m.position.set(0, 0.14, -0.08); tail1.add(t1m);
-          const tail2 = new THREE.Group(); tail2.position.set(0, 0.28, -0.14);
-          const t2m = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 7), preyMats.squirrel); t2m.scale.set(0.88, 1.5, 0.92); t2m.position.set(0, 0.16, -0.06); tail2.add(t2m);
-          const tail3 = new THREE.Group(); tail3.position.set(0, 0.30, -0.08);
-          const t3m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 7), preyMats.squirrel); t3m.scale.set(0.85, 1.35, 0.95); t3m.position.set(0, 0.10, 0.06); tail3.add(t3m);
+          // Continuous smooth tapered bushy squirrel tail segments (no floating spheres!)
+          const tail1 = new THREE.Group(); tail1.position.set(0, 0.08, -0.22);
+          const t1m = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 8), preyMats.squirrel); t1m.scale.set(0.86, 1.55, 0.95); t1m.position.set(0, 0.13, -0.06); t1m.rotation.x = -0.35; tail1.add(t1m);
+          const tail2 = new THREE.Group(); tail2.position.set(0, 0.25, -0.12);
+          const t2m = new THREE.Mesh(new THREE.SphereGeometry(0.165, 10, 8), preyMats.squirrel); t2m.scale.set(0.82, 1.75, 0.92); t2m.position.set(0, 0.14, -0.04); t2m.rotation.x = 0.15; tail2.add(t2m);
+          const tail3 = new THREE.Group(); tail3.position.set(0, 0.26, -0.05);
+          const t3m = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), preyMats.squirrel); t3m.scale.set(0.76, 1.55, 0.88); t3m.position.set(0, 0.10, 0.05); t3m.rotation.x = 0.65; tail3.add(t3m);
           tail2.add(tail3); tail1.add(tail2); pelvis.add(tail1);
 
           const legHL = makeQuadLeg(preyMats.squirrel, 0.20, 0.20, 0.18, 0.048, true); legHL.hip.position.set(-0.15, -0.04, -0.05);
@@ -1342,16 +1347,18 @@
         crown.position.set(0, 0.48, 0.0);
         neck.add(head, brim, crown); torso.add(neck);
 
-        // 2-joint Legs (hip -> knee -> boot)
+        // 2-joint Legs (hip -> knee -> boot) with rounded joint caps!
         const legs = [-0.18, 0.18].map(lx => {
           const hip = new THREE.Group(); hip.position.set(lx, 0, 0);
-          const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.115, 0.62, 8), darkMat);
+          hip.add(new THREE.Mesh(new THREE.SphereGeometry(0.145, 9, 8), darkMat));
+          const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.138, 0.112, 0.62, 10), darkMat);
           thigh.position.y = -0.31; thigh.castShadow = true; hip.add(thigh);
           const knee = new THREE.Group(); knee.position.set(0, -0.60, 0);
-          const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.092, 0.56, 8), darkMat);
+          knee.add(new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 7), darkMat));
+          const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.092, 0.56, 10), darkMat);
           shin.position.y = -0.28; shin.castShadow = true; knee.add(shin);
-          const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.30), darkMat);
-          boot.position.set(0, -0.54, 0.08); knee.add(boot);
+          const boot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 9, 7), darkMat);
+          boot.scale.set(0.88, 0.68, 1.48); boot.position.set(0, -0.54, 0.07); knee.add(boot);
           hip.add(knee); pelvis.add(hip);
           return { hip, knee };
         });
@@ -1517,13 +1524,13 @@
           : createFeatherTex('#9e8564', '#5c4129', '#1a110b', '#2e2014');
 
         const bodyMat = new THREE.MeshStandardMaterial({ map: bodyTex, roughness: 0.72, metalness: 0.05 });
-        const hackleMat = new THREE.MeshStandardMaterial({ color: isRival ? 0x8f2e20 : 0xd9a448, roughness: 0.58, metalness: 0.08 });
+        const hackleMat = new THREE.MeshStandardMaterial({ color: isRival ? 0x6e241b : 0x8f6232, roughness: 0.62, metalness: 0.05 });
         const darkSparMat = new THREE.MeshStandardMaterial({ color: isRival ? 0x26120e : 0x3b2516, roughness: 0.78 });
         const featherMat = new THREE.MeshStandardMaterial({ map: featherTex, alphaTest: 0.14, transparent: true, roughness: 0.64, side: THREE.DoubleSide });
         const covertMat = new THREE.MeshStandardMaterial({ map: covertTex, alphaTest: 0.14, transparent: true, roughness: 0.66, side: THREE.DoubleSide });
         const tailFeatherMat = new THREE.MeshStandardMaterial({ map: tailTex, alphaTest: 0.14, transparent: true, roughness: 0.65, side: THREE.DoubleSide });
-        const cereMat = new THREE.MeshStandardMaterial({ color: 0xe0a92b, roughness: 0.48, metalness: 0.08 });
-        const legScaleMat = new THREE.MeshStandardMaterial({ color: 0xd9a22e, roughness: 0.55 });
+        const cereMat = new THREE.MeshStandardMaterial({ color: 0xc9982c, roughness: 0.48, metalness: 0.06 });
+        const legScaleMat = new THREE.MeshStandardMaterial({ color: 0xc99832, roughness: 0.56 });
         const beakMat = new THREE.MeshStandardMaterial({ color: 0x161920, roughness: 0.24, metalness: 0.22 });
         const irisMat = new THREE.MeshStandardMaterial({ color: isRival ? 0xff6229 : 0xf2b738, emissive: isRival ? 0x661200 : 0x382100, emissiveIntensity: 0.45, roughness: 0.18 });
         const pupilMat = new THREE.MeshBasicMaterial({ color: 0x050507 });
@@ -1559,33 +1566,54 @@
         const seamlessBody = new THREE.Mesh(bodyGeo, bodyMat); seamlessBody.castShadow = true; seamlessBody.receiveShadow = true;
         bodyCore.add(seamlessBody);
 
-        // Keel chest muscle contour (expands slightly when breathing!)
-        const chestPuff = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 12), bodyMat);
-        chestPuff.scale.set(0.95, 0.78, 1.25); chestPuff.position.set(0, -0.14, 0.56);
+        // Smooth sculpted keel chest contour tucked cleanly inside torso
+        const chestPuff = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), bodyMat);
+        chestPuff.scale.set(0.92, 0.76, 1.24); chestPuff.position.set(0, -0.10, 0.48);
         bodyCore.add(chestPuff);
 
-        // Smooth rump/tail-base plumage mantle
-        const rumpCovert = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), covertMat);
-        rumpCovert.scale.set(1.38, 0.48, 1.45); rumpCovert.position.set(0, 0.08, -1.16);
+        // Sleek dark espresso rump/tail-base plumage mantle (no bulky flat pad!)
+        const rumpCovert = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), darkSparMat);
+        rumpCovert.scale.set(1.06, 0.34, 1.28); rumpCovert.position.set(0, 0.04, -1.18);
         bodyCore.add(rumpCovert);
 
-        // 3-JOINT ARTICULATED NECK -> HEAD -> LOWER JAW (for gaze stabilization, head-bob, screech, feeding!)
-        const neckBase = new THREE.Group(); neckBase.position.set(0, 0.14, 1.28);
-        const neckLower = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.40, 12), hackleMat);
-        neckLower.rotation.x = Math.PI * 0.42; neckLower.position.set(0, 0.03, 0.14); neckLower.castShadow = true;
-        neckBase.add(neckLower);
-        // Sculpted golden nape hackle cape feathers ringing the neck
-        for (let k = 0; k < 10; k++) {
-          const ang = (k / 10) * Math.PI * 2;
-          const hck = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 5), hackleMat);
-          hck.position.set(Math.sin(ang) * 0.24, Math.cos(ang) * 0.17 + 0.04, 0.04);
-          hck.rotation.x = -1.25; hck.rotation.z = -Math.sin(ang) * 0.28;
-          neckBase.add(hck);
-        }
+        // Smooth anatomical folded wing-shells (hug flanks & taper to crossed primary tips over the tail when perched!)
+        const foldedWingGrp = new THREE.Group();
+        [-1, 1].forEach(side => {
+          const fw = new THREE.Group();
+          // Sculpted curved covert shoulder cap hugging torso side
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.30, 16, 12), bodyMat);
+          cap.scale.set(0.58, 0.88, 2.35);
+          cap.position.set(side * 0.36, 0.06, 0.10);
+          cap.rotation.set(-0.08, side * -0.14, side * 0.14);
+          cap.castShadow = true; fw.add(cap);
+          // Overlapping mid-wing secondary mantle sweeping cleanly back
+          const mid = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), darkSparMat);
+          mid.scale.set(0.46, 0.72, 2.55);
+          mid.position.set(side * 0.28, 0.06, -0.46);
+          mid.rotation.set(-0.10, side * -0.22, side * 0.18);
+          mid.castShadow = true; fw.add(mid);
+          // Tapered dark primary feather tip packet crossing neatly over tail base
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.35, 10), darkSparMat);
+          tip.scale.set(0.42, 1.0, 0.96);
+          tip.rotation.x = -Math.PI * 0.54;
+          tip.rotation.z = side * 0.20;
+          tip.position.set(side * 0.09, 0.07 + (side > 0 ? 0.015 : 0), -1.36);
+          tip.castShadow = true; fw.add(tip);
+          foldedWingGrp.add(fw);
+        });
+        foldedWingGrp.scale.setScalar(0.001);
+        foldedWingGrp.visible = false;
+        bodyCore.add(foldedWingGrp);
 
-        const neckMid = new THREE.Group(); neckMid.position.set(0, 0.08, 0.30);
-        const neckUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, 0.30, 12), hackleMat);
-        neckUpper.rotation.x = Math.PI * 0.46; neckUpper.position.set(0, 0.02, 0.12);
+        // 3-JOINT ARTICULATED NECK -> HEAD -> LOWER JAW (smooth seamless feathered contour, zero cone spikes!)
+        const neckBase = new THREE.Group(); neckBase.position.set(0, 0.13, 1.24);
+        const neckLower = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), bodyMat);
+        neckLower.scale.set(0.95, 0.88, 1.22); neckLower.position.set(0, 0.02, 0.12); neckLower.castShadow = true;
+        neckBase.add(neckLower);
+
+        const neckMid = new THREE.Group(); neckMid.position.set(0, 0.08, 0.28);
+        const neckUpper = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), hackleMat);
+        neckUpper.scale.set(0.92, 0.86, 1.28); neckUpper.position.set(0, 0.02, 0.12);
         neckMid.add(neckUpper);
 
         const headPivot = new THREE.Group(); headPivot.position.set(0, 0.04, 0.26);
@@ -1805,7 +1833,7 @@
         bodyCore.add(leftWing.shoulder, rightWing.shoulder);
 
         return {
-          root, bodyCore, chestPuff,
+          root, bodyCore, chestPuff, foldedWingGrp,
           neckBase, neckMid, headDetails: headPivot, lowerJaw, beakCarryNode,
           legPivot, legs, clawCarryNode,
           leftWing, rightWing, tailPivot, tailFeathers,
@@ -1873,7 +1901,7 @@
       const MOTE_CNT = 500, MOTE_BOX = 125, moteArr = new Float32Array(MOTE_CNT * 3);
       for (let i = 0; i < MOTE_CNT * 3; i++) moteArr[i] = (Math.random() - 0.5) * MOTE_BOX;
       const moteGeo = new THREE.BufferGeometry(); moteGeo.setAttribute('position', new THREE.BufferAttribute(moteArr, 3));
-      const moteSys = new THREE.Points(moteGeo, new THREE.PointsMaterial({ map: moteTex, size: 0.9, transparent: true, opacity: 0.62, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const moteSys = new THREE.Points(moteGeo, new THREE.PointsMaterial({ map: moteTex, size: 0.58, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending }));
       moteSys.frustumCulled = false; scene.add(moteSys);
 
       // 3D Water-Skim Spray Wake Particles (kicks up behind you when skimming close to rivers!)
@@ -2202,10 +2230,14 @@
             const bg = new THREE.Group(), sc = isGeese ? 1.38 : 0.88;
             const body = new THREE.Mesh(new THREE.SphereGeometry(0.24 * sc, 9, 8), fMat);
             body.scale.set(0.88, 0.82, 2.35);
-            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * sc, 0.08 * sc, (isGeese ? 0.65 : 0.26) * sc, 6), fNeckMat);
-            neck.rotation.x = Math.PI * 0.46; neck.position.set(0, 0.04 * sc, (isGeese ? 0.62 : 0.42) * sc);
-            const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16 * sc, 0.42 * sc, 4), fNeckMat);
-            tail.scale.set(1.2, 1, 0.35); tail.rotation.x = -Math.PI * 0.5; tail.position.set(0, 0.02 * sc, -0.62 * sc);
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055 * sc, 0.095 * sc, (isGeese ? 0.62 : 0.24) * sc, 8), fNeckMat);
+            neck.rotation.x = Math.PI * 0.48; neck.position.set(0, 0.03 * sc, (isGeese ? 0.58 : 0.40) * sc);
+            const fHead = new THREE.Mesh(new THREE.SphereGeometry((isGeese ? 0.11 : 0.085) * sc, 8, 7), fNeckMat);
+            fHead.scale.set(0.9, 0.88, 1.18); fHead.position.set(0, 0.05 * sc, (isGeese ? 0.90 : 0.54) * sc);
+            const fBill = new THREE.Mesh(new THREE.ConeGeometry(0.035 * sc, (isGeese ? 0.18 : 0.10) * sc, 6), new THREE.MeshStandardMaterial({ color: isGeese ? 0x262626 : 0xc49540, roughness: 0.55 }));
+            fBill.rotation.x = Math.PI * 0.5; fBill.position.set(0, 0.035 * sc, (isGeese ? 1.04 : 0.64) * sc);
+            const tail = new THREE.Mesh(new THREE.ConeGeometry(0.18 * sc, 0.46 * sc, 6), fNeckMat);
+            tail.scale.set(1.2, 1, 0.32); tail.rotation.x = -Math.PI * 0.5; tail.position.set(0, 0.02 * sc, -0.62 * sc);
 
             const makeFlockWing = (side) => {
               const sh = new THREE.Group(); sh.position.set(side * 0.14 * sc, 0.05 * sc, 0.12 * sc);
@@ -2218,7 +2250,7 @@
               return { sh, wr, side };
             };
             const wL = makeFlockWing(-1), wR = makeFlockWing(1);
-            bg.add(body, neck, tail, wL.sh, wR.sh);
+            bg.add(body, neck, fHead, fBill, tail, wL.sh, wR.sh);
             const side = b % 2 === 0 ? 1 : -1, rk = Math.ceil(b / 2);
             const off = isGeese ? new THREE.Vector3(side * rk * 3.8, -rk * 0.15, -rk * 4.0) : new THREE.Vector3((rand() - 0.5) * 28, (rand() - 0.5) * 11, (rand() - 0.5) * 28);
             bg.position.copy(center).add(off); grp.add(bg);
@@ -2610,7 +2642,18 @@
         const s3 = avianStroke(cycle - 1.68);    // Primary tips lag most (elastic whip!)
         const alulaDeploy = Math.max(0, THREE.MathUtils.clamp(pitchV * 1.6 + strikePhase * 1.2 + (flapAmt > 0.2 ? s0.isUp * 0.55 : 0), 0, 1)) * flyW;
 
+        // Smooth continuous transition between 4-joint soaring wings & sculpted anatomical folded wing-shells!
+        const flyScale = smooth01(1.0 - fold * 1.45);
+        const fldScale = smooth01(fold * 1.65 - 0.15);
+        if (bird.foldedWingGrp) {
+          bird.foldedWingGrp.visible = fldScale > 0.01;
+          bird.foldedWingGrp.scale.set(0.7 + 0.3 * fldScale, 0.7 + 0.3 * fldScale, fldScale);
+          bird.foldedWingGrp.rotation.z = shakeAmt * Math.sin(cycle * 18) * 0.16;
+        }
+
         [bird.leftWing, bird.rightWing].forEach(w => {
+          w.shoulder.visible = flyScale > 0.02;
+          w.shoulder.scale.setScalar(Math.max(0.001, flyScale));
           const s = w.side;
           // Banked turn differential: inside wing sweeps slightly back & lifts tip; outside extends!
           const turnBias = s * rollV; // positive = outside wing, negative = inside wing
@@ -2766,26 +2809,26 @@
         else { fogColor.copy(cNightFog).lerp(cDayFog, dayAmt).lerp(cGoldFog, twiAmt * 0.78).lerp(cStormFog, envUniforms.uStormDark.value * dayAmt * 0.8); }
         waterUniforms.uSkyColor.value.copy(fogColor).multiplyScalar(1.12);
 
-        const dim = 1.0 - envUniforms.uStormDark.value * 0.52;
+        const anchor = state.running ? state.pos : camera.position;
+        const dim = 1.0 - envUniforms.uStormDark.value * 0.48;
         if (el >= -0.05) {
           dirLight.color.copy(cSunWarm).lerp(cSunDay, THREE.MathUtils.smoothstep(el, 0.0, 0.45));
-          dirLight.intensity = (0.45 + dayAmt * 1.45) * dim + envUniforms.uLightning.value * 1.5;
-          dirLight.position.copy(state.pos).addScaledVector(sunDir, 280);
+          dirLight.intensity = (0.48 + dayAmt * 0.86) * dim + envUniforms.uLightning.value * 1.1;
+          dirLight.position.copy(anchor).addScaledVector(sunDir, 280);
           envUniforms.uSunCol.value.copy(dirLight.color);
         } else {
-          dirLight.color.copy(cMoonCol); dirLight.intensity = 0.52 * dim + envUniforms.uLightning.value * 1.5;
-          dirLight.position.copy(state.pos).addScaledVector(sunDir, -280);
+          dirLight.color.copy(cMoonCol); dirLight.intensity = 0.46 * dim + envUniforms.uLightning.value * 1.1;
+          dirLight.position.copy(anchor).addScaledVector(sunDir, -280);
           envUniforms.uSunCol.value.copy(cMoonCol);
         }
-        dirLight.target.position.copy(state.pos);
-        hemiLight.intensity = (0.20 + dayAmt * 0.26) * dim;
+        dirLight.target.position.copy(anchor);
+        hemiLight.intensity = (0.34 + dayAmt * 0.44) * dim;
 
         camera.getWorldDirection(camDir);
-        const glareAmt = Math.pow(Math.max(0, camDir.dot(sunDir)), 4.5) * dayAmt * (1.0 - envUniforms.uStormDark.value * 0.9);
+        const glareAmt = Math.pow(Math.max(0, camDir.dot(sunDir)), 6.0) * dayAmt * (1.0 - envUniforms.uStormDark.value * 0.9) * 0.55;
         document.getElementById('sunGlare').style.opacity = String(glareAmt.toFixed(2));
 
-        const anchor = state.running ? state.pos : camera.position;
-        sunbeamMat.uniforms.uOpacity.value = Math.max(0, dayAmt * (1 - envUniforms.uStormDark.value * 0.85) * 0.16);
+        sunbeamMat.uniforms.uOpacity.value = Math.max(0, dayAmt * (1 - envUniforms.uStormDark.value * 0.85) * 0.055);
         for (let i = 0; i < sunbeams.length; i++) {
           const sb = sunbeams[i];
           sb.mesh.position.set(anchor.x + sb.ox + Math.sin(elapsed * 0.1 + i) * 35, Math.max(85, anchor.y + 40), anchor.z + sb.oz);
