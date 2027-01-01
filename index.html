@@ -174,6 +174,14 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>
+    if (typeof THREE === 'undefined') {
+      document.getElementById('ovSub').textContent = 'Three.js failed to load — check your internet connection and reload.';
+      document.getElementById('playBtn').disabled = true;
+      document.getElementById('playBtn').style.opacity = '0.4';
+      throw new Error('Three.js CDN unavailable');
+    }
+  </script>
+  <script>
     (() => {
       // =====================================================================
       // 1. PROCEDURAL WEBAUDIO SOUNDSCAPE (WIND, STOOP WHISTLE, FLAP, SPRAY)
@@ -1246,7 +1254,7 @@
           const sentry = (!isFleeing && spd < 0.08) ? 1 : 0;
           a.spine.position.y = 0.50 + Math.abs(Math.sin(ph)) * 0.06 * spd + sentry * 0.16;
           a.pelvis.rotation.z = Math.sin(ph) * 0.14 * spd;
-          a.pelvis.rotation.x = lerp(a.pelvis.rotation.x, sentry ? -0.62 : Math.sin(ph) * 0.12 * spd, 0.14);
+          a.pelvis.rotation.x = lerp(a.pelvis.rotation.x, sentry ? -0.62 : Math.sin(ph) * 0.12 * spd, 1 - Math.exp(-9 * dt));
           a.chest.rotation.x = sentry ? 0.15 : -Math.sin(ph) * 0.12 * spd;
           a.neck.rotation.y = sentry ? Math.sin(elapsed * 1.9 + ph * 0.05) * 0.65 : 0;
           a.tail.rotation.x = Math.sin(ph - 0.5) * 0.25 * spd;
@@ -1269,8 +1277,8 @@
               w.grp.rotation.z = w.side * (0.68 + Math.sin(ph * 1.8) * 0.58);
               w.grp.rotation.y = -w.side * 0.25;
             } else {
-              w.grp.rotation.z = lerp(w.grp.rotation.z, -w.side * 1.25, 0.2);
-              w.grp.rotation.y = lerp(w.grp.rotation.y, -w.side * 0.92, 0.2);
+              w.grp.rotation.z = lerp(w.grp.rotation.z, -w.side * 1.25, 1 - Math.exp(-13 * dt));
+              w.grp.rotation.y = lerp(w.grp.rotation.y, -w.side * 0.92, 1 - Math.exp(-13 * dt));
             }
           });
           a.birdLegs.forEach((leg, i) => {
@@ -1372,7 +1380,7 @@
         } else if (isAiming) {
           // Braced crouched shooting stance tracking the eagle's exact elevation!
           const pitchUp = -THREE.MathUtils.clamp(targetElev, -0.25, 1.15);
-          rig.pelvis.position.y = lerp(rig.pelvis.position.y, 1.08 + Math.sin(elapsed * 2.2) * 0.015, 0.18);
+          rig.pelvis.position.y = lerp(rig.pelvis.position.y, 1.08 + Math.sin(elapsed * 2.2) * 0.015, 1 - Math.exp(-12 * dt));
           rig.torso.rotation.set(0.10 - rig.recoil * 0.16, -0.18, 0);
           rig.neck.rotation.set(pitchUp * 0.55, 0.18, 0);
           rig.aimPivot.rotation.set(pitchUp - rig.recoil * 0.22, 0, 0);
@@ -1383,7 +1391,7 @@
         } else {
           // Alert patrol breathing & scanning
           const sw = Math.sin(elapsed * 1.6 + h.heading);
-          rig.pelvis.position.y = lerp(rig.pelvis.position.y, 1.18 + Math.abs(sw) * 0.02, 0.15);
+          rig.pelvis.position.y = lerp(rig.pelvis.position.y, 1.18 + Math.abs(sw) * 0.02, 1 - Math.exp(-10 * dt));
           rig.torso.rotation.set(0, sw * 0.12, 0);
           rig.neck.rotation.set(-0.08, Math.sin(elapsed * 0.8 + h.heading) * 0.45, 0);
           rig.aimPivot.rotation.set(0.45, 0, 0);
@@ -1816,9 +1824,29 @@
 
       function makeVapor() {
         const pts = Array.from({ length: 30 }, () => new THREE.Vector3());
-        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const arr = new Float32Array(30 * 3);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
         const mat = new THREE.LineBasicMaterial({ color: 0xf4f9ff, transparent: true, opacity: 0 });
-        const line = new THREE.Line(geo, mat); line.frustumCulled = false; scene.add(line); return { line, pts };
+        const line = new THREE.Line(geo, mat); line.frustumCulled = false; scene.add(line);
+        return { line, pts, arr };
+      }
+      function updateVapor(v, tipPos, alpha) {
+        for (let i = v.pts.length - 1; i > 0; i--) v.pts[i].copy(v.pts[i - 1]);
+        v.pts[0].copy(tipPos);
+        for (let i = 0; i < v.pts.length; i++) {
+          v.arr[i * 3] = v.pts[i].x; v.arr[i * 3 + 1] = v.pts[i].y; v.arr[i * 3 + 2] = v.pts[i].z;
+        }
+        v.line.geometry.attributes.position.needsUpdate = true;
+        v.line.material.opacity = alpha;
+      }
+      function resetVapor(v, pos) {
+        for (let i = 0; i < v.pts.length; i++) {
+          v.pts[i].copy(pos);
+          v.arr[i * 3] = pos.x; v.arr[i * 3 + 1] = pos.y; v.arr[i * 3 + 2] = pos.z;
+        }
+        v.line.geometry.attributes.position.needsUpdate = true;
+        v.line.material.opacity = 0;
       }
       const vaporL = makeVapor(), vaporR = makeVapor();
 
@@ -2144,11 +2172,48 @@
         return { grp, geo, colliders, chunkPreys, chunkHunters, beacons, chunkClouds, jetstream, balloon, flock, skyRings, thermal, nest };
       }
 
+      const SHARED_GEOS = new Set([
+        sharedTrunkGeo, sharedBroadCrownGeo, sharedSpruceGeo, sharedGrassTuftGeo,
+        sharedCragGeo, sharedStoneArchGeo, sharedSkyIslandGeo, sharedCloudMeshGeo,
+        priFeatherG, secFeatherG, covFeatherG, tailFeatherG, sharedTalonGeo
+      ]);
+      const SHARED_MATS = new Set([
+        sharedTerrainMat, sharedRockMat, sharedLeafMat, sharedBarkMat, sharedGrassMat,
+        sharedWaterMat, volumetricCloudMat, skyWaterfallMat, jetstreamMat,
+        hunterCoatMat, hunterDarkMat, hunterSkinMat, hunterScopeMat,
+        ...Object.values(preyMats)
+      ]);
+
+      function disposeChunk(ch) {
+        const disposedGeos = new Set();
+        const disposedMats = new Set();
+        ch.grp.traverse(obj => {
+          if (obj.isInstancedMesh && typeof obj.dispose === 'function') obj.dispose();
+          if (obj.geometry && !SHARED_GEOS.has(obj.geometry) && !disposedGeos.has(obj.geometry)) {
+            obj.geometry.dispose(); disposedGeos.add(obj.geometry);
+          }
+          if (obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (let i = 0; i < mats.length; i++) {
+              const m = mats[i];
+              if (m && !SHARED_MATS.has(m) && !disposedMats.has(m)) {
+                m.dispose(); disposedMats.add(m);
+              }
+            }
+          }
+        });
+        if (ch.geo && !disposedGeos.has(ch.geo)) ch.geo.dispose();
+        scene.remove(ch.grp);
+      }
+
       function updateInfiniteChunks(px, pz) {
         const pcx = Math.floor(px / CHUNK_SIZE), pcz = Math.floor(pz / CHUNK_SIZE);
         for (const [key, ch] of activeChunks.entries()) {
           const [cx, cz] = key.split(',').map(Number);
-          if (Math.abs(cx - pcx) > VIEW_RADIUS + 1 || Math.abs(cz - pcz) > VIEW_RADIUS + 1) { scene.remove(ch.grp); ch.geo.dispose(); activeChunks.delete(key); }
+          if (Math.abs(cx - pcx) > VIEW_RADIUS + 1 || Math.abs(cz - pcz) > VIEW_RADIUS + 1) {
+            disposeChunk(ch);
+            activeChunks.delete(key);
+          }
         }
         let built = 0;
         for (let dx = -VIEW_RADIUS; dx <= VIEW_RADIUS; dx++) {
@@ -2255,7 +2320,7 @@
           const gh = getExactGroundHeight(state.pos.x, state.pos.z);
           if (state.pos.y - Math.max(WATER_LEVEL, gh) < 36) {
             if (gh < WATER_LEVEL - 0.35) { state.mode = 'swim'; state.pos.y = WATER_LEVEL + 0.15; state.wetTimer = 6.5; playSfx('splash'); notify('Splashed Into Water · Feathers Soaked!', '#67e8f9'); }
-            else { state.mode = 'walk'; state.pos.y = gh + 0.88; notify(state.carriedPrey ? 'Landed! Press [E] to Eat Prey!' : 'Walking on Foot · F Fly', '#6ee7b7'); }
+            else { state.mode = 'walk'; state.pos.y = gh + 0.98; notify(state.carriedPrey ? 'Landed! Press [E] to Eat Prey!' : 'Walking on Foot · F Fly', '#6ee7b7'); }
             state.speed = 0; state.vel.set(0, 0, 0); state.pitch = 0; state.roll = 0;
             document.getElementById('btnLand').classList.add('on'); document.getElementById('btnLand').textContent = '[F] Take Off';
             updateEatButtonUI();
@@ -2292,10 +2357,16 @@
       document.getElementById('btnAudio').addEventListener('click', (e) => { e.stopPropagation(); toggleAudio(); });
 
       const keys = {};
+      function clearInputs() {
+        for (const k in keys) keys[k] = false;
+        state.mouseDown = false; state.rightMouseDown = false;
+        state.mouseX = 0; state.mouseY = 0;
+      }
+      window.addEventListener('blur', clearInputs);
       window.addEventListener('keydown', (e) => {
         const k = (e.key || '').toLowerCase(); keys[e.code] = true; keys[k] = true;
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
-        if (e.code === 'Tab') document.getElementById('hud').classList.toggle('active');
+        if (e.code === 'Tab' && state.running) document.getElementById('hud').classList.toggle('active');
         if (k === 'f') toggleLandOrWalk();
         if (k === 'e') { if (state.mode === 'walk' || state.mode === 'nest') startEating(); else if (state.mode === 'fly' && state.rollEvadeTimer <= 0 && state.stamina >= 14) { state.rollEvadeTimer = 0.56; state.rollEvadeDir = -1; state.stamina -= 14; playSfx('flap'); } }
         if (k === 'v') toggleHawksEye(); if (k === 'c') cycleWeather(); if (k === 't') toggleTimeSpeed(); if (k === 'm') toggleMouseSteer(); if (k === 'u') toggleAudio();
@@ -2309,16 +2380,43 @@
       window.addEventListener('mousemove', (e) => { state.mouseActive = true; state.mouseX = (e.clientX / window.innerWidth) * 2 - 1; state.mouseY = (e.clientY / window.innerHeight) * 2 - 1; });
       document.addEventListener('mouseleave', () => { state.mouseX = 0; state.mouseY = 0; state.mouseDown = false; state.rightMouseDown = false; });
 
+      function resetRunState() {
+        const sg = Math.max(WATER_LEVEL, getExactGroundHeight(0, 0));
+        state.pos.set(0, sg + 64, 0); state.vel.set(0, 0, 56);
+        state.mode = 'fly'; state.wetTimer = 0; state.eatTimer = 0; state.diveCharge = 0; state.walkCycle = 0;
+        state.pitch = -0.04; state.yaw = 0; state.roll = 0; state.pitchRate = 0; state.rollRate = 0; state.camBank = 0; state.speed = 56;
+        state.health = 100; state.stamina = 100; state.hunger = 100;
+        state.hawksEye = false; state.hawksEyeEnergy = 100; state.hawksEyeAlpha = 0;
+        state.preyEaten = 0; state.huntersDefeated = 0; state.ringsCleared = 0; state.ringCombo = 0; state.ringComboTimer = 0;
+        state.strikeAnimTimer = 0; state.strikeCooldown = 0; state.rollEvadeTimer = 0; state.hunterLockDanger = 0;
+        state.wingCycle = 0; state.lastFlapBeat = 0; state.flapWeight = 0; state.diveWeight = 0; state.talonReach = 0; state.tailSpread = 0.32;
+        state.inThermal = false; state.inJetstream = false; state.waterSkimming = false;
+        state.lockedTarget = null; state.nearbyNest = null; state.perchedNest = null; state.perchCooldown = 0;
+        state.carriedPrey = null; carriedHolder.clear(); playerBird.foldAmt = 0;
+        for (let i = bullets.length - 1; i >= 0; i--) scene.remove(bullets[i].mesh);
+        bullets.length = 0;
+        for (let i = impactFeathers.length - 1; i >= 0; i--) scene.remove(impactFeathers[i].mesh);
+        impactFeathers.length = 0;
+        resetVapor(vaporL, state.pos); resetVapor(vaporR, state.pos);
+        clearInputs();
+        document.body.classList.remove('underwater', 'hawks-eye');
+        document.getElementById('btnEye').classList.remove('on');
+        document.getElementById('btnLand').classList.remove('on');
+        document.getElementById('btnLand').textContent = '[F] Land / Walk';
+        document.getElementById('uiBeakStatus').style.display = 'none';
+        document.getElementById('lockWarningEdge').style.opacity = '0';
+        document.getElementById('cloudMist').style.opacity = '0';
+        document.getElementById('speedVignette').style.opacity = '0';
+        document.getElementById('preyLockBox').style.display = 'none';
+        document.getElementById('preyHpWrap').style.display = 'none';
+        document.getElementById('preyLockHint').style.display = 'none';
+        updateEatButtonUI();
+      }
+
       document.getElementById('playBtn').addEventListener('click', () => {
         initAudio();
-        const sg = Math.max(WATER_LEVEL, getExactGroundHeight(0, 0));
-        state.pos.set(0, sg + 64, 0); state.vel.set(0, 0, 56); state.mode = 'fly'; state.wetTimer = 0; state.eatTimer = 0; state.diveCharge = 0;
-        state.carriedPrey = null; carriedHolder.clear(); document.getElementById('uiBeakStatus').style.display = 'none';
-        state.pitch = -0.04; state.yaw = 0; state.roll = 0; state.speed = 56;
-        state.health = 100; state.stamina = 100; state.hunger = 100; state.hawksEyeEnergy = 100;
-        state.preyEaten = 0; state.huntersDefeated = 0; state.ringsCleared = 0; state.ringCombo = 0; state.perchedNest = null;
-        document.body.classList.remove('underwater'); document.getElementById('btnLand').classList.remove('on'); document.getElementById('btnLand').textContent = '[F] Land / Walk';
-        updateEatButtonUI(); state.running = true; playSfx('flap');
+        resetRunState();
+        state.running = true; playSfx('flap');
         document.getElementById('startOverlay').style.display = 'none'; document.getElementById('hud').classList.add('active'); grabFocus();
       });
 
@@ -2345,10 +2443,11 @@
         return { lift: -Math.cos(t * Math.PI), vel: Math.sin(t * Math.PI) * 1.35, isUp: Math.sin(t * Math.PI) };
       }
 
-      function animateEagle(bird, cycle, flapAmt, diveAmt, isFolded, talonAmt, tailFan, pitchV, rollV, windRuffle, walkStride = 0, shakeAmt = 0, strikePhase = 0, eatPhase = 0) {
-        // Smooth continuous transition between flying & folded perched wings (no popping!)
+      let frameDt = 1 / 60;
+      function animateEagle(bird, cycle, flapAmt, diveAmt, isFolded, talonAmt, tailFan, pitchV, rollV, windRuffle, walkStride = 0, shakeAmt = 0, strikePhase = 0, eatPhase = 0, isCarrying = false) {
+        // Smooth continuous frame-rate-independent transition between flying & folded perched wings
         const targetFold = isFolded ? 1.0 : 0.0;
-        bird.foldAmt = bird.foldAmt === undefined ? targetFold : lerp(bird.foldAmt, targetFold, 0.22);
+        bird.foldAmt = bird.foldAmt === undefined ? targetFold : lerp(bird.foldAmt, targetFold, 1 - Math.exp(-14 * frameDt));
         const fold = bird.foldAmt;
         const flyW = 1.0 - fold;
 
@@ -2474,9 +2573,8 @@
         });
 
         // 4-JOINT ARTICULATED LEGS & CURVED HOOKED TALONS (Hip -> Knee -> Ankle -> 4 Toes!)
-        const carryActive = (typeof state !== 'undefined' && state.carriedPrey && state.carriedPrey.transferT < 0.95);
         const reach = Math.max(talonAmt, strikePhase);
-        bird.legPivot.visible = isFolded || reach > 0.05 || carryActive || fold > 0.25;
+        bird.legPivot.visible = isFolded || reach > 0.05 || isCarrying || fold > 0.25;
         if (isFolded) {
           bird.legPivot.rotation.x = -0.14 + strikePhase * 0.9;
           bird.legs.forEach((leg, li) => {
@@ -2509,7 +2607,7 @@
             leg.ankle.rotation.x = lerp(-1.12, -0.16, reach);
             leg.foot.rotation.x = lerp(0.42, 0.18, reach);
             // Open claws wide right before impact, curl closed when tucked or gripping prey!
-            const splay = (strikePhase > 0.05 || (reach > 0.4 && !carryActive)) ? -0.36 : 0.52;
+            const splay = (strikePhase > 0.05 || (reach > 0.4 && !isCarrying)) ? -0.36 : 0.52;
             leg.toes.forEach(t => { t.pivot.rotation.x = t.isRear ? splay * 0.85 : splay; });
           });
         }
@@ -2854,7 +2952,7 @@
         if (curGround >= WATER_LEVEL - 0.35 && state.pos.y < curGround + 1.55) {
           if (homingActive || state.strikeAnimTimer > 0) { state.pos.y = curGround + 1.7; state.pitch = Math.max(0.18, state.pitch); }
           else if (state.speed < 34) {
-            state.mode = 'walk'; state.pos.y = curGround + 0.88; state.speed = 0; state.vel.set(0, 0, 0); state.pitch = 0; state.roll = 0;
+            state.mode = 'walk'; state.pos.y = curGround + 0.98; state.speed = 0; state.vel.set(0, 0, 0); state.pitch = 0; state.roll = 0;
             document.getElementById('btnLand').classList.add('on'); document.getElementById('btnLand').textContent = '[F] Take Off';
             updateEatButtonUI(); notify(state.carriedPrey ? 'Landed! Press [E] to Eat!' : 'Touched Down · WASD Walk · F Fly', '#6ee7b7'); return;
           } else { state.pos.y = curGround + 1.85; state.pitch = Math.max(0.08, state.pitch * 0.25); state.speed = Math.max(28, state.speed * 0.86); }
@@ -2868,12 +2966,12 @@
 
         playerBird.root.position.set(state.pos.x, state.pos.y + bodyHeave, state.pos.z);
         playerBird.root.quaternion.setFromEuler(new THREE.Euler(-state.pitch, state.yaw, -visRoll, 'YXZ'));
-        animateEagle(playerBird, state.wingCycle, state.flapWeight, state.diveWeight, false, state.talonReach, state.tailSpread, state.pitch, state.roll, Math.sin(elapsed * 5) * (state.speed / 65) * w.wind, 0, 0, strikeAmt, 0);
+        animateEagle(playerBird, state.wingCycle, state.flapWeight, state.diveWeight, false, state.talonReach, state.tailSpread, state.pitch, state.roll, Math.sin(elapsed * 5) * (state.speed / 65) * w.wind, 0, 0, strikeAmt, 0, !!(state.carriedPrey && state.carriedPrey.transferT < 0.95));
         updateCarryAndVFX(dt);
 
         playerBird.leftWing.tipNode.getWorldPosition(tipL); playerBird.rightWing.tipNode.getWorldPosition(tipR);
         const vAlpha = THREE.MathUtils.clamp(((state.speed - 50) / 42) + (Math.abs(state.roll) > 0.55 && state.speed > 44 ? 0.28 : 0) + state.diveCharge * 0.28, 0, 0.56);
-        [[vaporL, tipL], [vaporR, tipR]].forEach(([v, wp]) => { v.pts.pop(); v.pts.unshift(wp.clone()); v.line.geometry.setFromPoints(v.pts); v.line.material.opacity = vAlpha; });
+        updateVapor(vaporL, tipL, vAlpha); updateVapor(vaporR, tipR, vAlpha);
 
         const speedNorm = THREE.MathUtils.clamp((state.speed - 32) / 130, 0, 1);
         document.getElementById('speedVignette').style.opacity = String((speedNorm * 0.96).toFixed(2));
@@ -2923,21 +3021,31 @@
         }
       }
 
-      // Swirling 3D Feather / Impact Burst VFX pool
+      // Swirling 3D Feather / Impact Burst VFX pool (cached materials by color -> zero shader leaks!)
       const impactFeathers = [];
+      const MAX_IMPACT_FEATHERS = 140;
       const impactFeatherGeo = new THREE.PlaneGeometry(0.45, 0.20);
+      const impactFeatherMatCache = new Map();
       function spawnImpactBurst(pos, colHex, count = 12) {
-        const mat = new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.72, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+        let mat = impactFeatherMatCache.get(colHex);
+        if (!mat) {
+          mat = new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.72, side: THREE.DoubleSide });
+          impactFeatherMatCache.set(colHex, mat);
+        }
         for (let i = 0; i < count; i++) {
+          if (impactFeathers.length >= MAX_IMPACT_FEATHERS) {
+            const old = impactFeathers.shift(); scene.remove(old.mesh);
+          }
           const m = new THREE.Mesh(impactFeatherGeo, mat);
           m.position.copy(pos);
           m.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
           scene.add(m);
+          const life = 1.6 + Math.random() * 1.1;
           impactFeathers.push({
             mesh: m,
             vel: new THREE.Vector3((Math.random() - 0.5) * 18, 4 + Math.random() * 12, (Math.random() - 0.5) * 18),
             rot: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8),
-            life: 1.6 + Math.random() * 1.1, maxLife: 2.7
+            life, maxLife: life
           });
         }
       }
@@ -3111,7 +3219,7 @@
           f.mesh.position.x += Math.sin(elapsed * 4 + i) * 0.08;
           f.mesh.rotation.x += f.rot.x * dt;
           f.mesh.rotation.y += f.rot.y * dt;
-          f.mesh.material.opacity = Math.min(1, f.life * 0.9);
+          f.mesh.scale.setScalar(Math.min(1, (f.life / f.maxLife) * 2.2));
         }
 
         document.getElementById('lockWarningEdge').style.opacity = String((state.hunterLockDanger * 0.9).toFixed(2));
@@ -3206,6 +3314,7 @@
       function animate() {
         requestAnimationFrame(animate);
         const dt = Math.min(clock.getDelta(), 0.05), elapsed = clock.getElapsedTime();
+        frameDt = dt;
         updateAtmosphere(dt, elapsed);
         if (state.running) { updatePlayer(dt, elapsed); updateEcosystem(dt, elapsed); updateHUD(); }
         else {
